@@ -49,7 +49,7 @@ impl RatatoskrModule {
         let mut toadd: Option<(String, InfoUnit)> = None;
         let mut reset = false;
         let mut color = get_color_gradient(data.warning);
-        let div = 0.3 + 0.7*data.warning.powf(0.5);
+        let div = 0.5 + 0.5*data.warning.powf(0.5);
         color = (color.0 * div, color.1 * div, color.2 * div, 1.0);
         match res {
             "loadavg" => {
@@ -123,7 +123,8 @@ impl RatatoskrModule {
                 }
                 reset = true;
             },
-            "display" => {},
+            // "display" => {},
+            // "pipewire" => {},
             "weather" => {
                 // {"icon": "", "text": "Fog", "temp": 8, "temp_real": 9, "temp_unit": "°C", "day": "0", "icon_name": "fog.svg", "sunrise": "07:15", "sunset": "16:48", "sunrise_mins": 435, "sunset_mins": 1008, "daylight": 34385.75, "locality": "Desenzano Del Garda", "humidity": 99}
                 if let Some(info) = &data.data {
@@ -161,7 +162,7 @@ impl RatatoskrModule {
                 }
             },
             _ => {
-                toadd = Some((res.to_string(), InfoUnit::new(format!("[{}]", data.resource), color)));
+                // toadd = Some((res.to_string(), InfoUnit::new(format!("[{}]", data.resource), color)));
             }
         }
 
