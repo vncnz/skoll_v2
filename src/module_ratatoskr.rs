@@ -70,7 +70,7 @@ impl RatatoskrModule {
             "network" => {
                 if let Some(info) = &data.data {
                     if info["conn_type"] == "ethernet" {
-                        toadd = Some((res.to_string(), InfoUnit::new("󰈀 ETH".to_string().into(), color)));
+                        toadd = Some((res.to_string(), InfoUnit::new(format!("󰈀 {} ETH", info["ip"].as_str().unwrap()), color)));
                     } else {
                         let icon = info["icon"].as_str().unwrap_or("󰤨");
                         toadd = Some((res.to_string(), InfoUnit::new(format!("{icon} {}% {} {}", info["signal"], info["ip"].as_str().unwrap(), info["ssid"].as_str().unwrap()), color)));
