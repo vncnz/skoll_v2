@@ -96,8 +96,6 @@ impl LauncherModule for Calculator {
 
         self.dirty_ui = false;
 
-        cr.set_font_size(18.0);
-
         cr.set_source_rgba(1.0, 1.0, 1.0, 1.0);
         cr.set_font_size(18.0);
         cr_text_aligned(cr, "calculate".into(), x_alignment, y_alignment, 1.0, 0.5);
