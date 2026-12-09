@@ -1,10 +1,10 @@
 use cairo::Context;
 
-use crate::{config::Config, data::CountdownData, dbg_println, utils::{cr_color, cr_text_aligned, cr_text_aligned_pango, get_color_gradient}};
-use colored::Colorize;
+use crate::{config::Config, data::{CountdownData, PipewireStatus}, utils::{cr_color, cr_text_aligned_pango, get_color_gradient}};
 
 pub struct ExtraModule {
     countdown_data: CountdownData,
+    pipewire_data: PipewireStatus,
     dirty_ui: bool
 }
 
@@ -20,6 +20,7 @@ impl ExtraModule {
                 text: "".to_string(),
                 warn: 0.0
             },
+            pipewire_data: PipewireStatus { mic_active: vec![], camera_active: vec![] },
             dirty_ui: true
         }
     }
@@ -34,6 +35,12 @@ impl ExtraModule {
         self.dirty_ui = true;
     }
 
+    pub fn update_pipewire (&mut self, data: PipewireStatus) {
+        // dbg_println!("{} {:?}", "Update countdown".yellow(), data);
+        self.pipewire_data = data;
+        self.dirty_ui = true;
+    }
+
     pub fn draw (&mut self, _config: &Config, cr: &Context, _rect_width: f64, _rect_height: f64, x_alignment: f64, y_alignment: f64) {
 
         let mut y = y_alignment + 5.0;
@@ -45,6 +52,25 @@ impl ExtraModule {
             cr.set_font_size(14.0);
             let text = format!("{} {}", if passed { "󱫍" } else { "󱫡" }, self.countdown_data.text);
             let _ = cr_text_aligned_pango(cr, text, 14.0, x_alignment, y, 1.0, 0.0);
+            y += 19.0;
+        }
+
+        for mic in self.pipewire_data.mic_active.iter() {
+            let color = (1.0, 0.58, 0.0, 1.0);
+            cr_color(cr, color);
+            cr.set_font_size(14.0);
+            let text = format!("󰍬 {}", mic);
+            let _ = cr_text_aligned_pango(cr, text, 14.0, x_alignment, y, 1.0, 0.0);
+            y += 19.0;
+        }
+
+        for cam in self.pipewire_data.camera_active.iter() {
+            let color = (1.0, 0.58, 0.0, 1.0);
+            cr_color(cr, color);
+            cr.set_font_size(14.0);
+            let text = format!("󰖠 {}", cam);
+            let _ = cr_text_aligned_pango(cr, text, 14.0, x_alignment, y, 1.0, 0.0);
+            y += 19.0;
         }
 
         self.dirty_ui = false;

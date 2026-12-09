@@ -56,6 +56,12 @@ pub enum UPowerDeviceKind {
     BluetoothGeneric,
 }
 
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct PipewireStatus {
+    pub mic_active: Vec<String>,
+    pub camera_active: Vec<String>,
+}
+
 #[derive(Debug, PartialEq, Clone, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum CountdownDirection {

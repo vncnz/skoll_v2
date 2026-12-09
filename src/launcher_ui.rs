@@ -1,6 +1,6 @@
 use cairo::Context;
 
-use crate::{config::Config, data::CountdownData, mode_calculator::Calculator, mode_search::Search, module_extra::ExtraModule, time_of_scope::TimeOfScope};
+use crate::{config::Config, data::{CountdownData, PipewireStatus}, mode_calculator::Calculator, mode_search::Search, module_extra::ExtraModule, time_of_scope::TimeOfScope};
 
 pub trait LauncherModule {
     // fn recalc (&mut self);
@@ -107,6 +107,10 @@ impl Launcher {
 
     pub fn update_countdown (&mut self, data: CountdownData) {
         self.extra_module.update_countdown(data);
+    }
+
+    pub fn update_pipewire (&mut self, data: PipewireStatus) {
+        self.extra_module.update_pipewire(data);
     }
 
     pub fn handle_key_char(&mut self, c: char) {

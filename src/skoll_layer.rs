@@ -12,7 +12,7 @@ use smithay_client_toolkit::shell::WaylandSurface;
 use wayland_client::Dispatch;
 use colored::Colorize;
 
-use crate::{config::Config, data::{CountdownData, PartialMsg}, dbg_println, module_ratatoskr::RatatoskrModule, time_of_scope::TimeOfScope, utils::{cr_color, log_to_file}};
+use crate::{config::Config, data::{CountdownData, PartialMsg, PipewireStatus}, dbg_println, module_ratatoskr::RatatoskrModule, time_of_scope::TimeOfScope, utils::{cr_color, log_to_file}};
 
 use crate::launcher_ui::Launcher;
 
@@ -430,6 +430,13 @@ impl SkollLayer {
                 if let Some(value) = data.data.as_ref() {
                     if let Ok(countdown) = serde_json::from_value::<CountdownData>(value.clone()) {
                         self.launcher.update_countdown(countdown);
+                    }
+                }
+            },
+            "pipewire" => {
+                if let Some(value) = data.data.as_ref() {
+                    if let Ok(pipewire) = serde_json::from_value::<PipewireStatus>(value.clone()) {
+                        self.launcher.update_pipewire(pipewire);
                     }
                 }
             },
