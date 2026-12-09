@@ -1,6 +1,6 @@
 use cairo::Context;
 
-use crate::{config::Config, mode_calculator::Calculator, mode_search::Search, time_of_scope::TimeOfScope};
+use crate::{config::Config, data::CountdownData, mode_calculator::Calculator, mode_search::Search, module_extra::ExtraModule, time_of_scope::TimeOfScope};
 
 pub trait LauncherModule {
     // fn recalc (&mut self);
@@ -63,7 +63,8 @@ pub struct Launcher {
     query: String,
     // base: PillModuleBase,
     search: Search,
-    calculator: Calculator
+    calculator: Calculator,
+    extra_module: ExtraModule
 }
 
 macro_rules! forward_key {
@@ -85,11 +86,13 @@ impl Launcher {
             query: String::new(),
             mode: LauncherMode::Search,
             search: Search::new(),
-            calculator: Calculator::new()
+            calculator: Calculator::new(),
+            extra_module: ExtraModule::new()
         }
     }
 
     pub fn needs_redraw (&self) -> bool {
+        self.extra_module.needs_redraw() ||
         match self.mode {
             LauncherMode::Search => self.search.needs_redraw(),
             LauncherMode::Calculator => self.calculator.needs_redraw()
@@ -100,6 +103,10 @@ impl Launcher {
         if self.query.is_empty() {
             self.mode = mode_for_first_char(c, self.calculator.has_history(), fallback);
         }
+    }
+
+    pub fn update_countdown (&mut self, data: CountdownData) {
+        self.extra_module.update_countdown(data);
     }
 
     pub fn handle_key_char(&mut self, c: char) {
@@ -182,6 +189,7 @@ impl Launcher {
             LauncherMode::Calculator => self.calculator.draw(config, cr, rect_width, rect_height, x, y),
             LauncherMode::Search => self.search.draw(config, cr, rect_width, rect_height, x, y)
         };
+        self.extra_module.draw(config, cr, rect_width, rect_height, x, y)
     }
 }
 

@@ -12,7 +12,7 @@ use smithay_client_toolkit::shell::WaylandSurface;
 use wayland_client::Dispatch;
 use colored::Colorize;
 
-use crate::{config::Config, data::PartialMsg, dbg_println, module_ratatoskr::RatatoskrModule, time_of_scope::TimeOfScope, utils::{cr_color, log_to_file}};
+use crate::{config::Config, data::{CountdownData, PartialMsg}, dbg_println, module_ratatoskr::RatatoskrModule, time_of_scope::TimeOfScope, utils::{cr_color, log_to_file}};
 
 use crate::launcher_ui::Launcher;
 
@@ -424,8 +424,19 @@ impl SkollLayer {
         cr.fill().unwrap();
     }
 
-    pub fn process_partial_msg (&mut self, data: PartialMsg) {
-        self.ratatoskr_module.process_new_message(data, self.config.hide_missing_ratatoskr);
+    pub fn process_partial_msg(&mut self, data: PartialMsg) {
+        match data.resource.as_str() {
+            "countdown" => {
+                if let Some(value) = data.data.as_ref() {
+                    if let Ok(countdown) = serde_json::from_value::<CountdownData>(value.clone()) {
+                        self.launcher.update_countdown(countdown);
+                    }
+                }
+            },
+            _ => {
+                self.ratatoskr_module.process_new_message(data, self.config.hide_missing_ratatoskr);
+            }
+        }
     }
 }
 

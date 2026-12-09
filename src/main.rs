@@ -25,6 +25,7 @@ mod mode_calculator;
 mod mode_search;
 mod launcher_data;
 mod module_ratatoskr;
+mod module_extra;
 
 use config::Config;
 // use chrono;

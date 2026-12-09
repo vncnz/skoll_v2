@@ -56,6 +56,25 @@ pub enum UPowerDeviceKind {
     BluetoothGeneric,
 }
 
+#[derive(Debug, PartialEq, Clone, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum CountdownDirection {
+    #[default]
+    Down,
+    Up,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct CountdownData {
+    pub active: bool,
+    pub direction: CountdownDirection,
+    pub passed: bool,
+    pub progress: f64,
+    pub remaining_secs: u64,
+    pub text: String,
+    pub warn: f64,
+}
+
 #[derive(Default, Deserialize, Debug)]
 pub struct PartialMsg {
     pub resource: String,
