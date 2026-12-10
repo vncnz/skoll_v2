@@ -200,7 +200,8 @@ impl Launcher {
     }
 
     pub fn process_new_message(&mut self, data: PartialMsg, hide_missing_ratatoskr: bool) {
-        self.ratatoskr.process_new_message(data, hide_missing_ratatoskr);
+        // self.ratatoskr.process_new_message(data, hide_missing_ratatoskr);
+        self.search.process_new_message(data, hide_missing_ratatoskr);
     }
 
     pub fn draw (&mut self, config: &Config, cr: &Context, rect_width: f64, rect_height: f64) {
