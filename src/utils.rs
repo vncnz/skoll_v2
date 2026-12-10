@@ -38,6 +38,20 @@ pub fn mix_color(c1: Color, c2: Color, t: f64) -> Color {
 }
 */
 
+pub fn select_icon<T: Clone>(min: f64, max: f64, value: f64, icons: &[T]) -> Option<T> {
+    if icons.is_empty() || min >= max {
+        return None;
+    }
+
+    let value = value.clamp(min, max);
+    let range = (max - min) as f64;
+    let norm = (value - min) as f64 / range;
+
+    let idx: usize = ((norm * icons.len() as f64).floor() as usize).min(icons.len() - 1);
+
+    icons.get(idx).cloned()
+}
+
 
 
 const DEFAULT_WHITE: bool = false;

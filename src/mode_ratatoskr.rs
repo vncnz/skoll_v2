@@ -7,7 +7,7 @@ use crate::config::Config;
 use crate::data::{BluetoothStats, PartialMsg, UPowerDeviceKind};
 use crate::jstr;
 use crate::launcher_ui::{LauncherModule};
-use crate::utils::{cr_color, cr_text_aligned, cr_text_aligned_pango, get_color_gradient};
+use crate::utils::{cr_color, cr_text_aligned, cr_text_aligned_pango, get_color_gradient, select_icon};
 
 pub struct Ratatoskr {
     dirty_ui: bool,
@@ -85,9 +85,13 @@ impl LauncherModule for Ratatoskr {
         false
     }
 
-    fn update_query (&mut self, _query: &str) {
-        /* eprint!("{} {}", "Query:".yellow(), query);
-        let mut map: BTreeMap<String, f64> = BTreeMap::new();
+    fn update_query (&mut self, query: &str) {
+        let q =
+            if query.len() > 1 && query.to_string().chars().nth(1) == Some(' ') { &query.to_string()[2..] }
+            else if query.len() > 0 { &query.to_string()[1..] }
+            else { query };
+        eprint!("{} {}", "Query:".yellow(), query);
+        /* let mut map: BTreeMap<String, f64> = BTreeMap::new();
 
         let len = self.history.len();
         for i in 0..len {
@@ -100,9 +104,9 @@ impl LauncherModule for Ratatoskr {
             }
 
         }
-        self.result = fasteval::ez_eval(query, &mut map);
-        self.query = query.to_string();
-        self.dirty_ui = true; */
+        self.result = fasteval::ez_eval(query, &mut map); */
+        self.query = q.to_string();
+        self.dirty_ui = true;
     }
 
     fn draw (&mut self, _config: &Config, cr: &Context, _rect_width: f64, _rect_height: f64, x_alignment: f64, y_alignment: f64) {
@@ -111,7 +115,7 @@ impl LauncherModule for Ratatoskr {
 
         cr.set_source_rgba(1.0, 1.0, 1.0, 1.0);
         cr.set_font_size(18.0);
-        cr_text_aligned(cr, "calculate".into(), x_alignment, y_alignment, 1.0, 0.5);
+        cr_text_aligned(cr, "metrics".into(), x_alignment, y_alignment, 1.0, 0.5);
 
         cr.set_source_rgba(1.0, 1.0, 1.0, 1.0);
         let (_xt,_yt) = cr_text_aligned(cr, self.query.clone(), x_alignment + 36.0, y_alignment, 0.0, 0.5);
@@ -126,7 +130,8 @@ impl LauncherModule for Ratatoskr {
         for key in &self.sorted_keys {
             if let Some(unit) = self.info_units.get(key) {
                 cr_color(&cr, unit.color);
-                let (_lx, _) = cr_text_aligned_pango(cr, (&unit.text).into(), 14.0, x_alignment + 36.0, y_alignment + ((i+1) as f64)*24.0, 0.0, 0.5).unwrap();
+                let (_lx, _) = cr_text_aligned_pango(cr, (&unit.icon).into(), 18.0, x_alignment + 15.0, y_alignment + ((i+1) as f64)*24.0, 0.5, 0.5).unwrap();
+                let (_lx, _) = cr_text_aligned_pango(cr, (&unit.text).into(), 18.0, x_alignment + 36.0, y_alignment + ((i+1) as f64)*24.0, 0.0, 0.5).unwrap();
                 // let (lx, _) = cr_text_aligned(cr, (&unit.text).into(), xx, rect_height - 10.0, 0.0, 1.0);
                 // xx += lx + 24.0;
                 i += 1;
@@ -161,7 +166,7 @@ impl Ratatoskr {
         let mut toadd: Option<(String, RatatoskrItem)> = None;
         let mut reset = false;
         let mut color = get_color_gradient(data.warning);
-        let div = 0.5 + 0.5*data.warning.powf(0.5);
+        let div = 1.0; // 0.5 + 0.5*data.warning.powf(0.5);
         color = (color.0 * div, color.1 * div, color.2 * div, 1.0);
         match res {
             "loadavg" => {
@@ -182,7 +187,7 @@ impl Ratatoskr {
             "network" => {
                 if let Some(info) = &data.data {
                     if info["conn_type"] == "ethernet" {
-                        toadd = Some((res.to_string(), RatatoskrItem::new("󰈀".into(), format!("{} ETH", info["ip"].as_str().unwrap()), color)));
+                        toadd = Some((res.to_string(), RatatoskrItem::new("󰈀".into(), format!("(ETH) {}", info["ip"].as_str().unwrap()), color)));
                     } else {
                         let icon = info["icon"].as_str().unwrap_or("󰤨");
                         toadd = Some((res.to_string(), RatatoskrItem::new(icon.into(), format!("{}% {} {}", info["signal"], info["ip"].as_str().unwrap(), info["ssid"].as_str().unwrap()), color)));
@@ -203,10 +208,18 @@ impl Ratatoskr {
             "volume" => {
                 if let Some(info) = &data.data {
                     let v = info["value"].as_f64().unwrap_or(0.0);
+                    let icon: &str;
+
+                    if info.get("headphones").unwrap().as_i64().unwrap() == 1 { icon = ""; }
+                    else {
+                        let slice: &[&str] = &["", "", ""].as_slice();
+                        icon = select_icon(0.0, 100.0, v, slice).unwrap();
+                    }
+
                     if v > 0.0 {
-                        toadd = Some((res.to_string(), RatatoskrItem::new("V".into(), format!("{:.0}%", v), color)));
+                        toadd = Some((res.to_string(), RatatoskrItem::new(icon.into(), format!("{:.0}%", v), color)));
                     } else {
-                        toadd = Some((res.to_string(), RatatoskrItem::new("V".into(), "[MUTED]".to_owned(),  (0.4, 0.4, 0.4, 1.0))));
+                        toadd = Some((res.to_string(), RatatoskrItem::new(icon.into(), "[MUTED]".to_owned(),  (0.4, 0.4, 0.4, 1.0))));
                     }
                 }
             },
@@ -217,16 +230,17 @@ impl Ratatoskr {
                         Some("Discharging") => { ("󰯆", get_color_gradient(data.warning.max(0.5))) },
                         _ => { ("󱞜", get_color_gradient(data.warning)) }
                     };
-                    let icon = info["icon"].as_str().unwrap_or("BAT");
+                    // let icon = info["icon"].as_str().unwrap_or("BAT");
                     let eta = info["eta"].as_f64().unwrap_or_default().round() as i32;
                     let h = eta / 60;
                     let m = eta % 60;
-                    let div = 2.0 - data.warning;
+                    let div = 1.0; // 2.0 - data.warning;
                     color = (color.0 / div, color.1 / div, color.2 / div, 1.0);
                     let perc = info["percentage"].as_f64().unwrap_or(0.0);
                     let watt = info["watt"].as_f64().unwrap_or(0.0);
-                    let text: String = if eta > 0 { format!("{perc:.0}% / {bat_symb} {h}h{m}m / {watt:.0}W").to_string() } else { format!("{icon} {perc:.0}% / {watt:.0}W").to_string() };
-                    toadd = Some((res.to_string(), RatatoskrItem::new(icon.into(), text, color)));
+                    let text: String = if eta > 0 { format!("{perc:.0}% / {watt:.0}W / {h}h{m}m").to_string() }
+                                             else { format!("{perc:.0}% / stable").to_string() };
+                    toadd = Some((res.to_string(), RatatoskrItem::new(bat_symb.into(), text, color)));
                 }
             },
             "ratatoskr" => {
