@@ -81,7 +81,7 @@ pub struct CountdownData {
     pub warn: f64,
 }
 
-#[derive(Default, Deserialize, Debug)]
+#[derive(Default, Deserialize, Debug, Clone)] // TODO: Clone is temporary needed because of ratatoskr UI replication
 pub struct PartialMsg {
     pub resource: String,
     pub warning: f64,

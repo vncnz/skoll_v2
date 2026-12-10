@@ -1,6 +1,6 @@
 use cairo::Context;
 
-use crate::{config::Config, data::{CountdownData, PipewireStatus}, mode_calculator::Calculator, mode_search::Search, module_extra::ExtraModule, time_of_scope::TimeOfScope};
+use crate::{config::Config, data::{CountdownData, PartialMsg, PipewireStatus}, mode_calculator::Calculator, mode_ratatoskr::Ratatoskr, mode_search::Search, module_extra::ExtraModule, time_of_scope::TimeOfScope};
 
 pub trait LauncherModule {
     // fn recalc (&mut self);
@@ -45,7 +45,8 @@ pub trait LauncherModule {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum LauncherMode {
     Search,
-    Calculator
+    Calculator,
+    Ratatoskr
 }
 
 fn mode_for_first_char(c: char, has_calculator_history: bool, fallback: LauncherMode) -> LauncherMode {
@@ -53,6 +54,8 @@ fn mode_for_first_char(c: char, has_calculator_history: bool, fallback: Launcher
         LauncherMode::Calculator
     } else if c.is_alphabetic() {
         LauncherMode::Search
+    } else if c == '>' {
+        LauncherMode::Ratatoskr
     } else {
         fallback
     }
@@ -64,7 +67,8 @@ pub struct Launcher {
     // base: PillModuleBase,
     search: Search,
     calculator: Calculator,
-    extra_module: ExtraModule
+    extra_module: ExtraModule,
+    ratatoskr: Ratatoskr
 }
 
 macro_rules! forward_key {
@@ -74,6 +78,7 @@ macro_rules! forward_key {
                 match self.mode {
                     LauncherMode::Search => self.search.$method($($arg),*),
                     LauncherMode::Calculator => self.calculator.$method($($arg),*),
+                    LauncherMode::Ratatoskr => self.ratatoskr.$method($($arg),*)
                 };
             }
         )*
@@ -87,7 +92,8 @@ impl Launcher {
             mode: LauncherMode::Search,
             search: Search::new(),
             calculator: Calculator::new(),
-            extra_module: ExtraModule::new()
+            extra_module: ExtraModule::new(),
+            ratatoskr: Ratatoskr::new()
         }
     }
 
@@ -95,7 +101,8 @@ impl Launcher {
         self.extra_module.needs_redraw() ||
         match self.mode {
             LauncherMode::Search => self.search.needs_redraw(),
-            LauncherMode::Calculator => self.calculator.needs_redraw()
+            LauncherMode::Calculator => self.calculator.needs_redraw(),
+            LauncherMode::Ratatoskr => self.ratatoskr.needs_redraw()
         }
     }
 
@@ -119,7 +126,8 @@ impl Launcher {
         // self.search.update_query(self.query.clone().as_str());
         match self.mode {
             LauncherMode::Search => self.search.update_query(self.query.clone().as_str()),
-            LauncherMode::Calculator => self.calculator.update_query(self.query.clone().as_str())
+            LauncherMode::Calculator => self.calculator.update_query(self.query.clone().as_str()),
+            LauncherMode::Ratatoskr => self.ratatoskr.update_query(self.query.clone().as_str())
         }
     }
 
@@ -135,14 +143,17 @@ impl Launcher {
         // self.calculator.update_query(self.query.clone().as_str());
         match self.mode {
             LauncherMode::Search => self.search.update_query(self.query.clone().as_str()),
-            LauncherMode::Calculator => self.calculator.update_query(self.query.clone().as_str())
+            LauncherMode::Calculator => self.calculator.update_query(self.query.clone().as_str()),
+            LauncherMode::Ratatoskr => self.ratatoskr.update_query(self.query.clone().as_str())
         }
     }
 
     pub fn key_reset_query (&mut self) {
+        // TODO: use here and in other methods the match logic...
         self.query = String::new();
         self.search.update_query(self.query.clone().as_str());
         self.calculator.update_query(self.query.clone().as_str());
+        self.ratatoskr.update_query(self.query.clone().as_str());
     }
 
     pub fn key_backspace (&mut self) {
@@ -150,6 +161,7 @@ impl Launcher {
             self.query.pop();
             self.search.update_query(self.query.clone().as_str());
             self.calculator.update_query(self.query.clone().as_str());
+            self.ratatoskr.update_query(self.query.clone().as_str());
         }
     }
 
@@ -173,7 +185,8 @@ impl Launcher {
         self.query = String::new();
         match self.mode {
             LauncherMode::Search => self.search.on_activate(&self.query),
-            LauncherMode::Calculator => self.calculator.on_activate(&self.query)
+            LauncherMode::Calculator => self.calculator.on_activate(&self.query),
+            LauncherMode::Ratatoskr => self.ratatoskr.on_activate(&self.query)
         };
     }
 
@@ -181,8 +194,13 @@ impl Launcher {
         self.query = String::new();
         match self.mode {
             LauncherMode::Search => self.search.key_enter(),
-            LauncherMode::Calculator => self.calculator.key_enter()
+            LauncherMode::Calculator => self.calculator.key_enter(),
+            LauncherMode::Ratatoskr => self.ratatoskr.key_enter()
         }
+    }
+
+    pub fn process_new_message(&mut self, data: PartialMsg, hide_missing_ratatoskr: bool) {
+        self.ratatoskr.process_new_message(data, hide_missing_ratatoskr);
     }
 
     pub fn draw (&mut self, config: &Config, cr: &Context, rect_width: f64, rect_height: f64) {
@@ -190,8 +208,9 @@ impl Launcher {
         let x = rect_width / 3.0;
         let y = rect_height / 4.0;
         match self.mode {
+            LauncherMode::Search => self.search.draw(config, cr, rect_width, rect_height, x, y),
             LauncherMode::Calculator => self.calculator.draw(config, cr, rect_width, rect_height, x, y),
-            LauncherMode::Search => self.search.draw(config, cr, rect_width, rect_height, x, y)
+            LauncherMode::Ratatoskr => self.ratatoskr.draw(config, cr, rect_width, rect_height, x, y)
         };
         self.extra_module.draw(config, cr, rect_width, rect_height, x, y)
     }

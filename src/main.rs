@@ -23,6 +23,7 @@ mod utils;
 mod launcher_ui;
 mod mode_calculator;
 mod mode_search;
+mod mode_ratatoskr;
 mod launcher_data;
 mod module_ratatoskr;
 mod module_extra;

@@ -441,7 +441,8 @@ impl SkollLayer {
                 }
             },
             _ => {
-                self.ratatoskr_module.process_new_message(data, self.config.hide_missing_ratatoskr);
+                self.ratatoskr_module.process_new_message(data.clone(), self.config.hide_missing_ratatoskr);
+                self.launcher.process_new_message(data, self.config.hide_missing_ratatoskr);
             }
         }
     }
@@ -617,7 +618,7 @@ impl KeyboardHandler for SkollLayer {
             } else if is_number_key(u32::from(event.keysym)) && let Some(c) = event.keysym.key_char() {
                 self.launcher.handle_key_num(c);
             } else if let Some(c) = event.keysym.key_char() {
-                if "+-*/().".contains(c) {
+                if "+-*/().>".contains(c) { // TODO: ">" is an exception here, because it is not for math but for mode selection... Consider handling it separately
                     self.launcher.handle_key_num(c);
                 } else {
                     eprintln!("{} {:?}", "KEY PRESSED".red(), event);

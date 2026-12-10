@@ -120,7 +120,7 @@ impl LauncherModule for Calculator {
             cr.set_source_rgba(0.7, 0.7, 0.7, 1.0);
             let (_xt,_yt) = cr_text_aligned(cr, text, x_alignment + 36.0 + xt + 10.0, y_alignment + ((i+1) as f64)*24.0, 0.0, 0.5);
 
-            let idx = len - i - 1;
+            // let idx = len - i - 1;
             // if let Ok(c) = std::str::from_utf8(&[(idx as u8 + 97)]) {
             let text: String = format!("{letter}").to_string();
             cr_color(&cr, config.accent_color);
