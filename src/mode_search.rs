@@ -264,9 +264,11 @@ impl Search {
         cr_text_aligned_pango(cr, result.icon.clone().into(), 18.0, x + 15.0, y, 0.5, 0.5).ok();
 
         if plain {
-            cr_color(cr, result.color);
+            let (r,g,b, _a) = result.color;
+            cr_color(cr, (r,g,b, 0.6));
             cr_text_aligned(cr, result.name.clone().into(), x + 36.0, y, 0.0, 0.0);
         } else {
+            cr_color(cr, (1.0, 1.0, 1.0, 1.0));
             let (query_width, _query_height) = cr_text_aligned(cr, self.query.clone().into(), x + 36.0, y, 0.0, 0.0);
             cr_color(cr, result.color);
             cr_text_aligned(cr, format!(" · {} · {}", result.name, result.text).into(), x + 36.0 + query_width + 2.0, y, 0.0, 0.0);
@@ -306,14 +308,16 @@ impl Search {
         }
 
         let mut metrics: Vec<String> = Vec::new();
-        let mut metrics_color = (0.7, 0.7, 0.7, 1.0);
+        // let mut metrics_color = (0.7, 0.7, 0.7, 1.0);
+        let mut worst: f64 = 0.0;
         for key in &self.sorted_keys {
             if matches!(key.as_str(), "network" | "bt-batteries" | "ratatoskr") {
                 continue;
             }
             if let Some(unit) = self.info_units.get(key) {
                 metrics.push(format!("{} {}", unit.icon, unit.text));
-                metrics_color = unit.color;
+                // metrics_color = unit.color;
+                worst = worst.max(unit.warning);
             }
         }
         if !metrics.is_empty() {
@@ -321,7 +325,7 @@ impl Search {
                 name: "Metrics".into(),
                 icon: "󰬢".into(),
                 text: metrics.join("  ·  "),
-                color: metrics_color,
+                color: get_color_gradient(worst),
             });
         }
     }
@@ -339,11 +343,12 @@ use crate::jstr;
 pub struct RatatoskrItem {
     icon: String,
     text: String,
-    color: (f64, f64, f64, f64)
+    color: (f64, f64, f64, f64),
+    warning: f64
 }
 impl RatatoskrItem {
-    pub fn new (icon: String, text: String, color: (f64, f64, f64, f64)) -> RatatoskrItem {
-        return RatatoskrItem { icon, text, color }
+    pub fn new (icon: String, text: String, color: (f64, f64, f64, f64), warning: f64) -> RatatoskrItem {
+        return RatatoskrItem { icon, text, color, warning }
     }
 }
 
@@ -366,26 +371,26 @@ impl Search { // for ratatoskr stuff
         match res {
             "loadavg" => {
                 if let Some(info) = &data.data {
-                    toadd = Some((res.to_string(), RatatoskrItem::new("󰬢".into(), format!("{} {} {}", info["m1"], info["m5"], info["m15"]), color)));
+                    toadd = Some((res.to_string(), RatatoskrItem::new("󰬢".into(), format!("{} {} {}", info["m1"], info["m5"], info["m15"]), color, data.warning)));
                 }
             },
             "ram" => {
                 if let Some(info) = &data.data {
-                    toadd = Some((res.to_string(), RatatoskrItem::new("󰍛".into(), format!("{}% / {}%", info["mem_percent"], info["swap_percent"]), color)));
+                    toadd = Some((res.to_string(), RatatoskrItem::new("󰍛".into(), format!("{}% / {}%", info["mem_percent"], info["swap_percent"]), color, data.warning)));
                 }
             },
             "disk" => {
                 if let Some(info) = &data.data {
-                    toadd = Some((res.to_string(), RatatoskrItem::new("󰋊".into(), format!("{}%", info["used_percent"]), color)));
+                    toadd = Some((res.to_string(), RatatoskrItem::new("󰋊".into(), format!("{}%", info["used_percent"]), color, data.warning)));
                 }
             },
             "network" => {
                 if let Some(info) = &data.data {
                     if info["conn_type"] == "ethernet" {
-                        toadd = Some((res.to_string(), RatatoskrItem::new("󰈀".into(), format!("(ETH) {}", info["ip"].as_str().unwrap_or("unknown")), color)));
+                        toadd = Some((res.to_string(), RatatoskrItem::new("󰈀".into(), format!("(ETH) {}", info["ip"].as_str().unwrap_or("unknown")), color, data.warning)));
                     } else {
                         let icon = info["icon"].as_str().unwrap_or("󰤨");
-                        toadd = Some((res.to_string(), RatatoskrItem::new(icon.into(), format!("{}% {} {}", info["signal"], info["ip"].as_str().unwrap_or("unknown"), info["ssid"].as_str().unwrap_or("")), color)));
+                        toadd = Some((res.to_string(), RatatoskrItem::new(icon.into(), format!("{}% {} {}", info["signal"], info["ip"].as_str().unwrap_or("unknown"), info["ssid"].as_str().unwrap_or("")), color, data.warning)));
                     }
                 }
             },
@@ -394,7 +399,7 @@ impl Search { // for ratatoskr stuff
                     let v = info["value"].as_f64().unwrap_or(0.0);
                     let icon = info["icon"].as_str().unwrap_or("TEMP");
                     if v > 0.0 {
-                        toadd = Some((res.to_string(), RatatoskrItem::new(icon.into(), format!("{v:.0}°C"), color)));
+                        toadd = Some((res.to_string(), RatatoskrItem::new(icon.into(), format!("{v:.0}°C"), color, data.warning)));
                     } else {
                         // toadd = Some((res.to_string(), RatatoskrItem::new("(NO TEMP)".to_owned(), (0.4, 0.4, 0.4, 1.0))));
                     }
@@ -412,9 +417,9 @@ impl Search { // for ratatoskr stuff
                     }
 
                     if v > 0.0 {
-                        toadd = Some((res.to_string(), RatatoskrItem::new(icon.into(), format!("{:.0}%", v), color)));
+                        toadd = Some((res.to_string(), RatatoskrItem::new(icon.into(), format!("{:.0}%", v), color, data.warning)));
                     } else {
-                        toadd = Some((res.to_string(), RatatoskrItem::new(icon.into(), "[MUTED]".to_owned(),  (0.4, 0.4, 0.4, 1.0))));
+                        toadd = Some((res.to_string(), RatatoskrItem::new(icon.into(), "[MUTED]".to_owned(),  (0.4, 0.4, 0.4, 1.0), data.warning)));
                     }
                 }
             },
@@ -435,12 +440,12 @@ impl Search { // for ratatoskr stuff
                     let watt = info["watt"].as_f64().unwrap_or(0.0);
                     let text: String = if eta > 0 { format!("{perc:.0}% / {watt:.0}W / {h}h{m}m").to_string() }
                                              else { format!("{perc:.0}% / stable").to_string() };
-                    toadd = Some((res.to_string(), RatatoskrItem::new(bat_symb.into(), text, color)));
+                    toadd = Some((res.to_string(), RatatoskrItem::new(bat_symb.into(), text, color, data.warning)));
                 }
             },
             "ratatoskr" => {
                 if data.warning == 1.0 && !hide_missing_ratatoskr {
-                    toadd = Some((res.to_string(), RatatoskrItem::new("R".into(), format!("[RATATOSKR DISCONNECTED]"), color)));
+                    toadd = Some((res.to_string(), RatatoskrItem::new("R".into(), format!("[RATATOSKR DISCONNECTED]"), color, data.warning)));
                 }
                 reset = true;
             },
@@ -449,7 +454,7 @@ impl Search { // for ratatoskr stuff
             "weather" => {
                 // {"icon": "", "text": "Fog", "temp": 8, "temp_real": 9, "temp_unit": "°C", "day": "0", "icon_name": "fog.svg", "sunrise": "07:15", "sunset": "16:48", "sunrise_mins": 435, "sunset_mins": 1008, "daylight": 34385.75, "locality": "Desenzano Del Garda", "humidity": 99}
                 if let Some(info) = &data.data {
-                    toadd = Some((res.to_string(), RatatoskrItem::new(jstr!(info, "icon", "").into(), format!("{} {:.0}{}", jstr!(info, "text", ""), info["temp"], jstr!(info, "temp_unit", "")), color)));
+                    toadd = Some((res.to_string(), RatatoskrItem::new(jstr!(info, "icon", "").into(), format!("{} {:.0}{}", jstr!(info, "text", ""), info["temp"], jstr!(info, "temp_unit", "")), color, data.warning)));
                 }
             },
             "bt-batteries" => {
@@ -478,7 +483,7 @@ impl Search { // for ratatoskr stuff
                             // log_to_file(format!("{}", sp));
                         }
                         color.3 = 1.0;
-                        toadd = Some((res.to_string(), RatatoskrItem::new("BT".into(), sp, color)));
+                        toadd = Some((res.to_string(), RatatoskrItem::new("BT".into(), sp, color, data.warning)));
                     }
                 }
             },

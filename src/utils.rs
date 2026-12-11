@@ -54,7 +54,7 @@ pub fn select_icon<T: Clone>(min: f64, max: f64, value: f64, icons: &[T]) -> Opt
 
 
 
-const DEFAULT_WHITE: bool = false;
+const DEFAULT_WHITE: bool = true;
 pub fn get_color_gradient(value: f64) -> (f64, f64, f64, f64) {
     get_color_gradient_full(0.0, 1.0, value, false)
 }
