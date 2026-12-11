@@ -21,7 +21,9 @@ pub struct Search {
     niri_windows: HashMap<String,Vec<NiriWindow>>,
 
     info_units: HashMap<String, RatatoskrItem>,
-    sorted_keys: Vec<String>
+    sorted_keys: Vec<String>,
+
+    ratatoskr_results: Vec<RatatoskrResult>,
 }
 
 impl LauncherModule for Search {
@@ -42,7 +44,8 @@ impl LauncherModule for Search {
             options: vec![],
             niri_windows: HashMap::new(),
             info_units,
-            sorted_keys
+            sorted_keys,
+            ratatoskr_results: vec![],
         }
     }
     fn needs_redraw (&self) -> bool {
@@ -68,9 +71,6 @@ impl LauncherModule for Search {
     }
 
     fn key_tab (&mut self) {
-        if is_ratatoskr_query(&self.query) {
-            return;
-        }
         if self.options.len() > 0 {
             self.option_index = (self.option_index + 1) % self.options.len();
             self.dirty_ui = true;
@@ -83,10 +83,8 @@ impl LauncherModule for Search {
     }
 
     fn key_down (&mut self) {
-        if is_ratatoskr_query(&self.query) {
-            return;
-        }
-        if self.results_index < self.results.len() - 1 {
+        let result_count = self.current_result_count();
+        if self.results_index < result_count.saturating_sub(1) {
             self.results_index += 1;
             self.reset_options();
             self.dirty_ui = true;
@@ -94,9 +92,6 @@ impl LauncherModule for Search {
     }
 
     fn key_up (&mut self) {
-        if is_ratatoskr_query(&self.query) {
-            return;
-        }
         if self.results_index > 0 {
             self.results_index -= 1;
             self.reset_options();
@@ -108,6 +103,7 @@ impl LauncherModule for Search {
         if is_ratatoskr_query(&self.query) {
             return false;
         }
+
         if self.results_index >= self.results.len() {
             return false;
         }
@@ -136,6 +132,7 @@ impl LauncherModule for Search {
     fn update_query (&mut self, query: &str) {
         self.query = query.to_string();
         self.results = get_apps(&self.apps, &self.query);
+        self.update_ratatoskr_results();
         self.results_index = 0;
         self.reset_options();
         self.dirty_ui = true;
@@ -146,7 +143,7 @@ impl LauncherModule for Search {
         eprintln!("{} {:?}", "DRAWING SEARCH".green(), self.query);
 
         if is_ratatoskr_query(&self.query) {
-            self.draw_ratatoskr(config, cr, x_alignment, y_alignment);
+            self.draw_ratatoskr_results(config, cr, x_alignment, y_alignment);
             self.dirty_ui = false;
             return;
         }
@@ -159,8 +156,6 @@ impl LauncherModule for Search {
         // let white = (1.0, 1.0, 1.0, 1.0);
         let gray0 = (0.7, 0.7, 0.7, 1.0);
         let gray1 = (0.5, 0.5, 0.5, 1.0);
-        let gray2 = (0.35, 0.35, 0.35, 1.0);
-        let gray3 = (0.2, 0.2, 0.2, 1.0);
 
         if self.results.len() > 0 {
 
@@ -184,13 +179,9 @@ impl LauncherModule for Search {
             }
 
             // Next options (if any)
-            for (idx, color) in vec![
-                (1, gray1),
-                (2, gray2),
-                (3, gray3)
-            ] {
+            for idx in 1..=3 {
                 if self.results_index + idx < self.results.len() {
-                    let (_xt, _yt) = self.draw_app_result(&cr, self.results_index + idx, true, x_alignment, y_alignment + (24.0 * idx as f64), color);
+                    let (_xt, _yt) = self.draw_app_result(&cr, self.results_index + idx, true, x_alignment, y_alignment + (24.0 * idx as f64), gray1);
                 }
             }
 
@@ -244,52 +235,95 @@ impl Search {
         }
     }
 
-    fn draw_ratatoskr(&mut self, _config: &Config, cr: &Context, x_alignment: f64, y_alignment: f64) {
+    fn draw_ratatoskr_results(&mut self, _config: &Config, cr: &Context, x_alignment: f64, y_alignment: f64) {
         cr.set_source_rgba(1.0, 1.0, 1.0, 1.0);
         cr.set_font_size(18.0);
-        cr_text_aligned(cr, "ratatoskr".into(), x_alignment, y_alignment, 1.0, 0.0);
+        cr_text_aligned(cr, "execute".into(), x_alignment, y_alignment, 1.0, 0.0);
 
-        let mut line = 1;
+        if self.results_index > 0 {
+            self.draw_ratatoskr_result(self.results_index - 1, true, cr, x_alignment, y_alignment - 24.0);
+        }
+
+        self.draw_ratatoskr_result(self.results_index, false, cr, x_alignment, y_alignment);
+
+        for idx in 1..=3 {
+            if self.results_index + idx < self.ratatoskr_results.len() {
+                self.draw_ratatoskr_result(self.results_index + idx, true, cr, x_alignment, y_alignment + 24.0 * idx as f64);
+            }
+        }
+    }
+
+    fn draw_ratatoskr_result(&mut self, idx: usize, plain: bool, cr: &Context, x: f64, y: f64) {
+        let Some(result) = self.ratatoskr_results.get(idx) else {
+            return;
+        };
+
+        cr.set_source_rgba(1.0, 1.0, 1.0, 1.0);
+        cr.set_font_size(18.0);
+        cr_color(cr, result.color);
+        cr_text_aligned_pango(cr, result.icon.clone().into(), 18.0, x + 15.0, y, 0.5, 0.5).ok();
+
+        if plain {
+            cr_color(cr, result.color);
+            cr_text_aligned(cr, result.name.clone().into(), x + 36.0, y, 0.0, 0.0);
+        } else {
+            let (query_width, _query_height) = cr_text_aligned(cr, self.query.clone().into(), x + 36.0, y, 0.0, 0.0);
+            cr_color(cr, result.color);
+            cr_text_aligned(cr, format!(" · {} · {}", result.name, result.text).into(), x + 36.0 + query_width + 2.0, y, 0.0, 0.0);
+        }
+    }
+
+    fn current_result_count(&self) -> usize {
+        if is_ratatoskr_query(&self.query) {
+            self.ratatoskr_results.len()
+        } else {
+            self.results.len()
+        }
+    }
+
+    fn update_ratatoskr_results(&mut self) {
+        self.ratatoskr_results.clear();
+        if !is_ratatoskr_query(&self.query) {
+            return;
+        }
 
         if let Some(unit) = self.info_units.get("network") {
-            self.draw_ratatoskr_line(cr, x_alignment, y_alignment + 24.0 * line as f64, unit);
-            line += 1;
+            self.ratatoskr_results.push(RatatoskrResult {
+                name: "Network".into(),
+                icon: unit.icon.clone(),
+                text: unit.text.clone(),
+                color: unit.color,
+            });
         }
 
         if let Some(unit) = self.info_units.get("bt-batteries") {
-            self.draw_ratatoskr_line(cr, x_alignment, y_alignment + 24.0 * line as f64, unit);
-            line += 1;
+            self.ratatoskr_results.push(RatatoskrResult {
+                name: "External batteries".into(),
+                icon: unit.icon.clone(),
+                text: unit.text.clone(),
+                color: unit.color,
+            });
         }
 
         let mut metrics: Vec<String> = Vec::new();
+        let mut metrics_color = (0.7, 0.7, 0.7, 1.0);
         for key in &self.sorted_keys {
             if matches!(key.as_str(), "network" | "bt-batteries" | "ratatoskr") {
                 continue;
             }
             if let Some(unit) = self.info_units.get(key) {
                 metrics.push(format!("{} {}", unit.icon, unit.text));
+                metrics_color = unit.color;
             }
         }
-
         if !metrics.is_empty() {
-            cr.set_font_size(18.0);
-            cr_color(cr, (0.7, 0.7, 0.7, 1.0));
-            cr_text_aligned_pango(
-                cr,
-                metrics.join("  ·  ").into(),
-                18.0,
-                x_alignment + 36.0,
-                y_alignment + 24.0 * line as f64,
-                0.0,
-                0.5,
-            ).ok();
+            self.ratatoskr_results.push(RatatoskrResult {
+                name: "Metrics".into(),
+                icon: "󰬢".into(),
+                text: metrics.join("  ·  "),
+                color: metrics_color,
+            });
         }
-    }
-
-    fn draw_ratatoskr_line (&self, cr: &Context, x_alignment: f64, y: f64, unit: &RatatoskrItem) {
-        cr_color(cr, unit.color);
-        cr_text_aligned_pango(cr, unit.icon.clone().into(), 18.0, x_alignment + 15.0, y, 0.5, 0.5).ok();
-        cr_text_aligned_pango(cr, unit.text.clone().into(), 18.0, x_alignment + 36.0, y, 0.0, 0.5).ok();
     }
 }
 
@@ -311,6 +345,13 @@ impl RatatoskrItem {
     pub fn new (icon: String, text: String, color: (f64, f64, f64, f64)) -> RatatoskrItem {
         return RatatoskrItem { icon, text, color }
     }
+}
+
+pub struct RatatoskrResult {
+    name: String,
+    icon: String,
+    text: String,
+    color: (f64, f64, f64, f64),
 }
 
 impl Search { // for ratatoskr stuff
@@ -456,6 +497,7 @@ impl Search { // for ratatoskr stuff
 
     pub fn reset (&mut self) {
         self.info_units.clear();
+        self.update_ratatoskr_results();
     }
 
     pub fn update (&mut self, id: String, unit: RatatoskrItem) {
@@ -467,6 +509,7 @@ impl Search { // for ratatoskr stuff
             self.sorted_keys.push(id.clone());
         }
         self.info_units.insert(id, unit);
+        self.update_ratatoskr_results();
         self.dirty_ui = true;
     }
 }
