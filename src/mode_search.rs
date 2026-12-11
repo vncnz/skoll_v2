@@ -298,6 +298,15 @@ impl Search {
             });
         }
 
+        if let Some(unit) = self.info_units.get("battery") {
+            self.ratatoskr_results.push(RatatoskrResult {
+                name: "Internal battery".into(),
+                icon: unit.icon.clone(),
+                text: unit.text.clone(),
+                color: unit.color,
+            });
+        }
+
         if let Some(unit) = self.info_units.get("bt-batteries") {
             self.ratatoskr_results.push(RatatoskrResult {
                 name: "External batteries".into(),
@@ -311,7 +320,7 @@ impl Search {
         // let mut metrics_color = (0.7, 0.7, 0.7, 1.0);
         let mut worst: f64 = 0.0;
         for key in &self.sorted_keys {
-            if matches!(key.as_str(), "network" | "bt-batteries" | "ratatoskr") {
+            if matches!(key.as_str(), "network" | "bt-batteries" | "ratatoskr" | "battery") {
                 continue;
             }
             if let Some(unit) = self.info_units.get(key) {
