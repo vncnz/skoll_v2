@@ -265,13 +265,31 @@ impl Search {
 
         if plain {
             let (r,g,b, _a) = result.color;
-            cr_color(cr, (r,g,b, 0.6));
+            cr_color(cr, (r*0.7,g*0.7,b*0.7, 1.0));
             cr_text_aligned(cr, result.name.clone().into(), x + 36.0, y, 0.0, 0.0);
         } else {
             cr_color(cr, (1.0, 1.0, 1.0, 1.0));
             let (query_width, _query_height) = cr_text_aligned(cr, self.query.clone().into(), x + 36.0, y, 0.0, 0.0);
             cr_color(cr, result.color);
-            cr_text_aligned(cr, format!(" · {} · {}", result.name, result.text).into(), x + 36.0 + query_width + 2.0, y, 0.0, 0.0);
+            let mut text_x = x + 36.0 + query_width + 2.0;
+
+            if result.text_segments.is_empty() {
+                cr_text_aligned(cr, format!(" · {} · {}", result.name, result.text).into(), text_x, y, 0.0, 0.0);
+            } else {
+                let (prefix_width, _prefix_height) = cr_text_aligned(cr, format!(" · {} · ", result.name).into(), text_x, y, 0.0, 0.0);
+                text_x += prefix_width;
+
+                cr_color(cr, (0.7, 0.7, 0.7, 1.0));
+                for (idx, segment) in result.text_segments.iter().enumerate() {
+                    if idx > 0 {
+                        let (separator_width, _separator_height) = cr_text_aligned(cr, "  ·  ".into(), text_x, y, 0.0, 0.0);
+                        text_x += separator_width;
+                    }
+                    cr_color(cr, segment.color);
+                    let (segment_width, _segment_height) = cr_text_aligned(cr, segment.text.clone(), text_x, y, 0.0, 0.0);
+                    text_x += segment_width;
+                }
+            }
         }
     }
 
@@ -294,6 +312,7 @@ impl Search {
                 name: "Network".into(),
                 icon: unit.icon.clone(),
                 text: unit.text.clone(),
+                text_segments: vec![],
                 color: unit.color,
             });
         }
@@ -303,6 +322,7 @@ impl Search {
                 name: "Internal battery".into(),
                 icon: unit.icon.clone(),
                 text: unit.text.clone(),
+                text_segments: vec![],
                 color: unit.color,
             });
         }
@@ -312,21 +332,24 @@ impl Search {
                 name: "External batteries".into(),
                 icon: unit.icon.clone(),
                 text: unit.text.clone(),
+                text_segments: vec![],
                 color: unit.color,
             });
         }
 
         let mut metrics: Vec<String> = Vec::new();
-        // let mut metrics_color = (0.7, 0.7, 0.7, 1.0);
-        let mut worst: f64 = 0.0;
+        let mut text_segments: Vec<RatatoskrTextSegment> = Vec::new();
         for key in &self.sorted_keys {
             if matches!(key.as_str(), "network" | "bt-batteries" | "ratatoskr" | "battery") {
                 continue;
             }
             if let Some(unit) = self.info_units.get(key) {
-                metrics.push(format!("{} {}", unit.icon, unit.text));
-                // metrics_color = unit.color;
-                worst = worst.max(unit.warning);
+                let text = format!("{} {}", unit.icon, unit.text);
+                metrics.push(text.clone());
+                text_segments.push(RatatoskrTextSegment {
+                    text,
+                    color: unit.color,
+                });
             }
         }
         if !metrics.is_empty() {
@@ -334,7 +357,8 @@ impl Search {
                 name: "Metrics".into(),
                 icon: "󰬢".into(),
                 text: metrics.join("  ·  "),
-                color: get_color_gradient(worst),
+                text_segments,
+                color: (0.7, 0.7, 0.7, 1.0),
             });
         }
     }
@@ -366,6 +390,12 @@ pub struct RatatoskrResult {
     icon: String,
     text: String,
     color: (f64, f64, f64, f64),
+    text_segments: Vec<RatatoskrTextSegment>,
+}
+
+pub struct RatatoskrTextSegment {
+    pub text: String,
+    pub color: (f64, f64, f64, f64),
 }
 
 impl Search { // for ratatoskr stuff
