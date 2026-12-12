@@ -222,8 +222,9 @@ impl Launcher {
                 self.ratatoskr_connected = ratatoskr_connected;
                 self.dirty_ui = true;
             }
+        } else {
+            self.dashboard.process_new_message(data, hide_missing_ratatoskr);
         }
-        self.dashboard.process_new_message(data, hide_missing_ratatoskr);
     }
 
     pub fn draw (&mut self, config: &Config, cr: &Context, rect_width: f64, rect_height: f64) {
