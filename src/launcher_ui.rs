@@ -1,6 +1,6 @@
 use cairo::Context;
 
-use crate::{config::Config, data::{CountdownData, PartialMsg, PipewireStatus}, mode_calculator::Calculator, mode_ratatoskr::Ratatoskr, mode_search::Search, module_extra::ExtraModule, time_of_scope::TimeOfScope};
+use crate::{config::Config, data::{CountdownData, PartialMsg, PipewireStatus}, mode_calculator::Calculator, mode_dashboard::{is_dashboard_query, Dashboard}, mode_search::Search, module_extra::ExtraModule, time_of_scope::TimeOfScope};
 
 pub trait LauncherModule {
     // fn recalc (&mut self);
@@ -46,7 +46,7 @@ pub trait LauncherModule {
 pub enum LauncherMode {
     Search,
     Calculator,
-    Ratatoskr
+    Dashboard,
 }
 
 fn mode_for_first_char(c: char, has_calculator_history: bool, fallback: LauncherMode) -> LauncherMode {
@@ -54,10 +54,18 @@ fn mode_for_first_char(c: char, has_calculator_history: bool, fallback: Launcher
         LauncherMode::Calculator
     } else if c.is_alphabetic() {
         LauncherMode::Search
-    } else if c == '>' {
-        LauncherMode::Ratatoskr
     } else {
         fallback
+    }
+}
+
+fn mode_for_query(query: &str, current_mode: LauncherMode) -> LauncherMode {
+    if current_mode == LauncherMode::Calculator {
+        LauncherMode::Calculator
+    } else if is_dashboard_query(query) {
+        LauncherMode::Dashboard
+    } else {
+        LauncherMode::Search
     }
 }
 
@@ -67,8 +75,8 @@ pub struct Launcher {
     // base: PillModuleBase,
     search: Search,
     calculator: Calculator,
-    extra_module: ExtraModule,
-    ratatoskr: Ratatoskr
+    dashboard: Dashboard,
+    extra_module: ExtraModule
 }
 
 macro_rules! forward_key {
@@ -78,7 +86,7 @@ macro_rules! forward_key {
                 match self.mode {
                     LauncherMode::Search => self.search.$method($($arg),*),
                     LauncherMode::Calculator => self.calculator.$method($($arg),*),
-                    LauncherMode::Ratatoskr => self.ratatoskr.$method($($arg),*)
+                    LauncherMode::Dashboard => self.dashboard.$method($($arg),*)
                 };
             }
         )*
@@ -92,8 +100,8 @@ impl Launcher {
             mode: LauncherMode::Search,
             search: Search::new(),
             calculator: Calculator::new(),
-            extra_module: ExtraModule::new(),
-            ratatoskr: Ratatoskr::new()
+            dashboard: Dashboard::new(),
+            extra_module: ExtraModule::new()
         }
     }
 
@@ -102,7 +110,22 @@ impl Launcher {
         match self.mode {
             LauncherMode::Search => self.search.needs_redraw(),
             LauncherMode::Calculator => self.calculator.needs_redraw(),
-            LauncherMode::Ratatoskr => self.ratatoskr.needs_redraw()
+            LauncherMode::Dashboard => self.dashboard.needs_redraw()
+        }
+    }
+
+    fn update_active_query(&mut self) {
+        let previous_mode = self.mode;
+        self.mode = mode_for_query(&self.query, self.mode);
+
+        if previous_mode == LauncherMode::Dashboard && self.mode != LauncherMode::Dashboard {
+            self.dashboard.update_query(&self.query);
+        }
+
+        match self.mode {
+            LauncherMode::Search => self.search.update_query(&self.query),
+            LauncherMode::Calculator => self.calculator.update_query(&self.query),
+            LauncherMode::Dashboard => self.dashboard.update_query(&self.query),
         }
     }
 
@@ -123,45 +146,30 @@ impl Launcher {
     pub fn handle_key_char(&mut self, c: char) {
         self.select_mode_for_first_char(c, LauncherMode::Search);
         self.query.push(c);
-        // self.search.update_query(self.query.clone().as_str());
-        match self.mode {
-            LauncherMode::Search => self.search.update_query(self.query.clone().as_str()),
-            LauncherMode::Calculator => self.calculator.update_query(self.query.clone().as_str()),
-            LauncherMode::Ratatoskr => self.ratatoskr.update_query(self.query.clone().as_str())
-        }
+        self.update_active_query();
     }
 
     pub fn handle_key_space (&mut self) {
         self.query.push(' ');
-        self.search.update_query(self.query.clone().as_str());
-        self.calculator.update_query(self.query.clone().as_str());
+        self.update_active_query();
     }
 
     pub fn handle_key_num(&mut self, c: char) {
         self.select_mode_for_first_char(c, LauncherMode::Calculator);
         self.query.push(c);
-        // self.calculator.update_query(self.query.clone().as_str());
-        match self.mode {
-            LauncherMode::Search => self.search.update_query(self.query.clone().as_str()),
-            LauncherMode::Calculator => self.calculator.update_query(self.query.clone().as_str()),
-            LauncherMode::Ratatoskr => self.ratatoskr.update_query(self.query.clone().as_str())
-        }
+        self.update_active_query();
     }
 
     pub fn key_reset_query (&mut self) {
         // TODO: use here and in other methods the match logic...
         self.query = String::new();
-        self.search.update_query(self.query.clone().as_str());
-        self.calculator.update_query(self.query.clone().as_str());
-        self.ratatoskr.update_query(self.query.clone().as_str());
+        self.update_active_query();
     }
 
     pub fn key_backspace (&mut self) {
         if !self.query.is_empty() {
             self.query.pop();
-            self.search.update_query(self.query.clone().as_str());
-            self.calculator.update_query(self.query.clone().as_str());
-            self.ratatoskr.update_query(self.query.clone().as_str());
+            self.update_active_query();
         }
     }
 
@@ -183,10 +191,14 @@ impl Launcher {
 
     pub fn on_activate (&mut self) {
         self.query = String::new();
+        if self.mode == LauncherMode::Dashboard {
+            self.dashboard.update_query(&self.query);
+            self.mode = LauncherMode::Search;
+        }
         match self.mode {
             LauncherMode::Search => self.search.on_activate(&self.query),
             LauncherMode::Calculator => self.calculator.on_activate(&self.query),
-            LauncherMode::Ratatoskr => self.ratatoskr.on_activate(&self.query)
+            LauncherMode::Dashboard => self.dashboard.on_activate(&self.query)
         };
     }
 
@@ -195,13 +207,12 @@ impl Launcher {
         match self.mode {
             LauncherMode::Search => self.search.key_enter(),
             LauncherMode::Calculator => self.calculator.key_enter(),
-            LauncherMode::Ratatoskr => self.ratatoskr.key_enter()
+            LauncherMode::Dashboard => self.dashboard.key_enter()
         }
     }
 
     pub fn process_new_message(&mut self, data: PartialMsg, hide_missing_ratatoskr: bool) {
-        // self.ratatoskr.process_new_message(data, hide_missing_ratatoskr);
-        self.search.process_new_message(data, hide_missing_ratatoskr);
+        self.dashboard.process_new_message(data, hide_missing_ratatoskr);
     }
 
     pub fn draw (&mut self, config: &Config, cr: &Context, rect_width: f64, rect_height: f64) {
@@ -211,7 +222,7 @@ impl Launcher {
         match self.mode {
             LauncherMode::Search => self.search.draw(config, cr, rect_width, rect_height, x, y),
             LauncherMode::Calculator => self.calculator.draw(config, cr, rect_width, rect_height, x, y),
-            LauncherMode::Ratatoskr => self.ratatoskr.draw(config, cr, rect_width, rect_height, x, y)
+            LauncherMode::Dashboard => self.dashboard.draw(config, cr, rect_width, rect_height, x, y)
         };
         self.extra_module.draw(config, cr, rect_width, rect_height, x, y)
     }
@@ -219,7 +230,7 @@ impl Launcher {
 
 #[cfg(test)]
 mod tests {
-    use super::{LauncherMode, mode_for_first_char};
+    use super::{LauncherMode, mode_for_first_char, mode_for_query};
 
     #[test]
     fn first_character_selects_mode_without_calculator_history() {
@@ -238,5 +249,13 @@ mod tests {
     fn unclassified_characters_keep_the_input_handler_default() {
         assert_eq!(mode_for_first_char('?', false, LauncherMode::Search), LauncherMode::Search);
         assert_eq!(mode_for_first_char('?', false, LauncherMode::Calculator), LauncherMode::Calculator);
+    }
+
+    #[test]
+    fn query_switches_between_search_and_dashboard_but_preserves_calculator() {
+        assert_eq!(mode_for_query("rat", LauncherMode::Search), LauncherMode::Dashboard);
+        assert_eq!(mode_for_query("rat metrics", LauncherMode::Dashboard), LauncherMode::Dashboard);
+        assert_eq!(mode_for_query("ra", LauncherMode::Dashboard), LauncherMode::Search);
+        assert_eq!(mode_for_query("rat", LauncherMode::Calculator), LauncherMode::Calculator);
     }
 }

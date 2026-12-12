@@ -197,7 +197,6 @@ impl RatatoskrModule {
             if let Some(unit) = self.info_units.get(key) {
                 cr_color(&cr, unit.color);
                 let (lx, _) = cr_text_aligned_pango(cr, (&unit.text).into(), 14.0, xx, rect_height - 10.0, 0.0, 1.0).unwrap();
-                // let (lx, _) = cr_text_aligned(cr, (&unit.text).into(), xx, rect_height - 10.0, 0.0, 1.0);
                 xx += lx + 24.0;
             }
         }

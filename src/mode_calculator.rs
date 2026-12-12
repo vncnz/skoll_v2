@@ -101,12 +101,12 @@ impl LauncherModule for Calculator {
         cr_text_aligned(cr, "calculate".into(), x_alignment, y_alignment, 1.0, 0.5);
 
         cr.set_source_rgba(1.0, 1.0, 1.0, 1.0);
-        let (xt,_yt) = cr_text_aligned(cr, self.query.clone(), x_alignment + 36.0, y_alignment, 0.0, 0.5);
+        let (xt,_yt) = cr_text_aligned(cr, self.query.clone(), x_alignment + 36.0, y_alignment, 0.0, 0.5).unwrap_or_default();
 
         if !self.query.is_empty() {
             let text: String = if let Ok(res) = self.result { format!(" = {res}").to_string() } else { " ?".to_string() };
             cr.set_source_rgba(0.7, 0.7, 0.7, 1.0);
-            let (_xt,_yt) = cr_text_aligned(cr, text, x_alignment + 36.0 + xt + 10.0, y_alignment, 0.0, 0.5);
+            let (_xt,_yt) = cr_text_aligned(cr, text, x_alignment + 36.0 + xt + 10.0, y_alignment, 0.0, 0.5).unwrap_or_default();
         }
 
         let len = self.history.len();
@@ -114,17 +114,17 @@ impl LauncherModule for Calculator {
 
             let (query, result, letter) = self.history.get(i).unwrap();
             cr.set_source_rgba(1.0, 1.0, 1.0, 1.0);
-            let (xt,_yt) = cr_text_aligned(cr, query.clone(), x_alignment + 36.0, y_alignment + ((i+1) as f64)*24.0, 0.0, 0.5);
+            let (xt,_yt) = cr_text_aligned(cr, query.clone(), x_alignment + 36.0, y_alignment + ((i+1) as f64)*24.0, 0.0, 0.5).unwrap_or_default();
 
             let text: String = format!(" = {result}").to_string();
             cr.set_source_rgba(0.7, 0.7, 0.7, 1.0);
-            let (_xt,_yt) = cr_text_aligned(cr, text, x_alignment + 36.0 + xt + 10.0, y_alignment + ((i+1) as f64)*24.0, 0.0, 0.5);
+            let (_xt,_yt) = cr_text_aligned(cr, text, x_alignment + 36.0 + xt + 10.0, y_alignment + ((i+1) as f64)*24.0, 0.0, 0.5).unwrap_or_default();
 
             // let idx = len - i - 1;
             // if let Ok(c) = std::str::from_utf8(&[(idx as u8 + 97)]) {
             let text: String = format!("{letter}").to_string();
             cr_color(&cr, config.accent_color);
-            let (_xt,_yt) = cr_text_aligned(cr, text, x_alignment + 30.0, y_alignment + ((i+1) as f64)*24.0, 1.0, 0.5);
+            let (_xt,_yt) = cr_text_aligned(cr, text, x_alignment + 30.0, y_alignment + ((i+1) as f64)*24.0, 1.0, 0.5).unwrap_or_default();
             // }
         }
     }

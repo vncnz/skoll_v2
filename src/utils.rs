@@ -303,22 +303,29 @@ pub fn cr_color (cr: &Context, color: (f64, f64, f64, f64)) {
     cr.set_source_rgba(color.0, color.1, color.2, color.3);
 }
 
-pub fn cr_text_aligned (cr: &Context, text: String, x: f64, y: f64, dx: f64, _dy: f64) -> (f64, f64) {
-    let extents = cr.text_extents(&text).unwrap();
+pub fn cr_text_aligned(
+    cr: &Context,
+    text: String,
+    x: f64,
+    y: f64,
+    dx: f64,
+    dy: f64,
+) -> Result<(f64, f64), cairo::Error> {
+    let extents = cr.text_extents(&text)?;
+    let font_ext = cr.font_extents()?;
 
-    // In Cairo, x/y passed to move_to() are the text baseline, not the top of
-    // the glyph box. If you want the baseline to be exactly on y=30, you must
-    // move the pen to y and not subtract font.ascent().
+    // dy = 0.0 -> baseline esattamente su y
     let x1 = x - extents.width() * dx;
-    let y1 = y;
+    let y1 = y - font_ext.height() * dy;
 
     cr.move_to(x1, y1);
-    cr.show_text(&text).ok();
+    cr.show_text(&text)?;
 
-    (extents.width(), extents.height())
+    Ok((extents.width(), font_ext.height()))
 }
 
 pub fn cr_text_aligned_pango (cr: &Context, text: String, font_size: f64, x: f64, y: f64, dx: f64, dy: f64) -> Result<(f64, f64), Error> {
+    let font_height = cr.font_extents()?.height();
     let layout = pangocairo::functions::create_layout(cr);
 
     cr.save()?;
@@ -336,7 +343,8 @@ pub fn cr_text_aligned_pango (cr: &Context, text: String, font_size: f64, x: f64
     let h = logical_rect.height() as f64 / pango::SCALE as f64;
     // let extents = cr.text_extents(text)?;
     let local_x = -w * dx;
-    let local_y = -(h * dy);
+    let baseline = layout.baseline() as f64 / pango::SCALE as f64;
+    let local_y = -(font_height * dy) - baseline;
 
     cr.move_to(local_x, local_y);
     pangocairo::functions::show_layout(cr, &layout);
