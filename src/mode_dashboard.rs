@@ -4,11 +4,11 @@ use std::collections::HashMap;
 
 use crate::config::Config;
 use crate::data::{BluetoothStats, PartialMsg, UPowerDeviceKind};
+use crate::jstr;
 use crate::launcher_ui::LauncherModule;
 use crate::utils::{
     cr_color, cr_text_aligned, cr_text_aligned_pango, get_color_gradient, select_icon,
 };
-use crate::jstr;
 
 struct DashboardItem {
     icon: String,
@@ -18,12 +18,25 @@ struct DashboardItem {
 }
 
 impl DashboardItem {
-    fn new(icon: String, text: String, color: (f64, f64, f64, f64), warning: f64) -> Self {
+    fn new(
+        icon: impl Into<String>,
+        text: impl Into<String>,
+        color: (f64, f64, f64, f64),
+        warning: f64,
+    ) -> Self {
         Self {
-            icon,
-            text,
+            icon: icon.into(),
+            text: text.into(),
             color,
             warning,
+        }
+    }
+
+    fn as_metric_segment(&self) -> DashboardTextSegment {
+        DashboardTextSegment {
+            text: format!("{} {}", self.icon, self.text),
+            color: self.color,
+            warning: self.warning,
         }
     }
 }
@@ -31,23 +44,26 @@ impl DashboardItem {
 struct DashboardResult {
     name: String,
     icon: String,
-    text: String,
     color: (f64, f64, f64, f64),
-    text_segments: Vec<DashboardTextSegment>,
+    segments: Vec<DashboardTextSegment>,
 }
 
+#[derive(Clone)]
 struct DashboardTextSegment {
     text: String,
     color: (f64, f64, f64, f64),
+    warning: f64,
 }
+
+const METRIC_KEYS: [&str; 5] = ["loadavg", "ram", "disk", "temperature", "volume"];
 
 pub struct Dashboard {
     dirty_ui: bool,
     query: String,
     results_index: usize,
     info_units: HashMap<String, DashboardItem>,
-    sorted_keys: Vec<String>,
     results: Vec<DashboardResult>,
+    external_batteries: Vec<DashboardTextSegment>,
 }
 
 impl LauncherModule for Dashboard {
@@ -57,19 +73,8 @@ impl LauncherModule for Dashboard {
             query: String::new(),
             results_index: 1,
             info_units: HashMap::new(),
-            sorted_keys: vec![
-                "loadavg",
-                "ram",
-                "disk",
-                "temperature",
-                "volume",
-                "weather",
-                "display",
-            ]
-            .iter()
-            .map(|key| key.to_string())
-            .collect(),
             results: Vec::new(),
+            external_batteries: Vec::new(),
         }
     }
 
@@ -127,7 +132,13 @@ impl LauncherModule for Dashboard {
         cr_text_aligned(cr, "check".into(), x_alignment, y_alignment, 1.0, 0.0).unwrap_or_default();
 
         if self.results_index > 0 {
-            self.draw_result(self.results_index - 1, cr, x_alignment, y_alignment - 24.0, 0.7);
+            self.draw_result(
+                self.results_index - 1,
+                cr,
+                x_alignment,
+                y_alignment - 24.0,
+                0.7,
+            );
         }
 
         self.draw_result(self.results_index, cr, x_alignment, y_alignment, 0.85);
@@ -151,229 +162,26 @@ impl LauncherModule for Dashboard {
 impl Dashboard {
     pub fn process_new_message(&mut self, data: PartialMsg, hide_missing_ratatoskr: bool) {
         let resource = data.resource.as_str();
-        let mut to_add: Option<(String, DashboardItem)> = None;
-        let mut reset = false;
-        let mut color = get_color_gradient(data.warning);
-        color = (color.0, color.1, color.2, 1.0);
+        let mut changed = false;
 
-        match resource {
-            "loadavg" => {
-                if let Some(info) = &data.data {
-                    to_add = Some((
-                        resource.to_string(),
-                        DashboardItem::new(
-                            "󰬢".into(),
-                            format!("{} {} {}", info["m1"], info["m5"], info["m15"]),
-                            color,
-                            data.warning,
-                        ),
-                    ));
-                }
-            }
-            "ram" => {
-                if let Some(info) = &data.data {
-                    to_add = Some((
-                        resource.to_string(),
-                        DashboardItem::new(
-                            "󰍛".into(),
-                            format!("{}% / {}%", info["mem_percent"], info["swap_percent"]),
-                            color,
-                            data.warning,
-                        ),
-                    ));
-                }
-            }
-            "disk" => {
-                if let Some(info) = &data.data {
-                    to_add = Some((
-                        resource.to_string(),
-                        DashboardItem::new(
-                            "󰋊".into(),
-                            format!("{}%", info["used_percent"]),
-                            color,
-                            data.warning,
-                        ),
-                    ));
-                }
-            }
-            "network" => {
-                if let Some(info) = &data.data {
-                    if info["conn_type"] == "ethernet" {
-                        to_add = Some((
-                            resource.to_string(),
-                            DashboardItem::new(
-                                "󰈀".into(),
-                                format!("(ETH) {}", info["ip"].as_str().unwrap_or("unknown")),
-                                color,
-                                data.warning,
-                            ),
-                        ));
-                    } else {
-                        let icon = info["icon"].as_str().unwrap_or("󰤨");
-                        to_add = Some((
-                            resource.to_string(),
-                            DashboardItem::new(
-                                icon.into(),
-                                format!(
-                                    "{}% {} {}",
-                                    info["signal"],
-                                    info["ip"].as_str().unwrap_or("unknown"),
-                                    info["ssid"].as_str().unwrap_or("")
-                                ),
-                                color,
-                                data.warning,
-                            ),
-                        ));
-                    }
-                }
-            }
-            "temperature" => {
-                if let Some(info) = &data.data {
-                    let value = info["value"].as_f64().unwrap_or(0.0);
-                    let icon = info["icon"].as_str().unwrap_or("TEMP");
-                    if value > 0.0 {
-                        to_add = Some((
-                            resource.to_string(),
-                            DashboardItem::new(
-                                icon.into(),
-                                format!("{value:.0}°C"),
-                                color,
-                                data.warning,
-                            ),
-                        ));
-                    }
-                }
-            }
-            "volume" => {
-                if let Some(info) = &data.data {
-                    let value = info["value"].as_f64().unwrap_or(0.0);
-                    let icon: &str;
-                    if info.get("headphones").unwrap().as_i64().unwrap() == 1 {
-                        icon = "";
-                    } else {
-                        let icons: &[&str] = &["", "", ""];
-                        icon = select_icon(0.0, 100.0, value, icons).unwrap();
-                    }
-                    let (text, item_color) = if value > 0.0 {
-                        (format!("{value:.0}%"), color)
-                    } else {
-                        ("[MUTED]".to_owned(), (0.4, 0.4, 0.4, 1.0))
-                    };
-                    to_add = Some((
-                        resource.to_string(),
-                        DashboardItem::new(icon.into(), text, item_color, data.warning),
-                    ));
-                }
-            }
-            "battery" => {
-                if let Some(info) = &data.data {
-                    let (battery_icon, mut battery_color) = match info["state"].as_str() {
-                        Some("Charging") => ("󱐋", get_color_gradient(data.warning)),
-                        Some("Discharging") => {
-                            ("󰯆", get_color_gradient(data.warning.max(0.5)))
-                        }
-                        _ => ("󱞜", get_color_gradient(data.warning)),
-                    };
-                    let eta = info["eta"].as_f64().unwrap_or_default().round() as i32;
-                    let hours = eta / 60;
-                    let minutes = eta % 60;
-                    battery_color.3 = 1.0;
-                    let percentage = info["percentage"].as_f64().unwrap_or(0.0);
-                    let watt = info["watt"].as_f64().unwrap_or(0.0);
-                    let text = if eta > 0 {
-                        format!("{percentage:.0}% / {watt:.0}W / {hours}h{minutes}m")
-                    } else {
-                        format!("{percentage:.0}% / stable")
-                    };
-                    to_add = Some((
-                        resource.to_string(),
-                        DashboardItem::new(battery_icon.into(), text.into(), battery_color, data.warning),
-                    ));
-                }
-            }
-            "ratatoskr" => {
-                if data.warning == 1.0 && !hide_missing_ratatoskr {
-                    to_add = Some((
-                        resource.to_string(),
-                        DashboardItem::new(
-                            "󱧌".into(),
-                            "[RATATOSKR DISCONNECTED]".into(),
-                            color,
-                            data.warning,
-                        ),
-                    ));
-                }
-                reset = true;
-            }
-            "weather" => {
-                if let Some(info) = &data.data {
-                    to_add = Some((
-                        resource.to_string(),
-                        DashboardItem::new(
-                            jstr!(info, "icon", "").into(),
-                            format!(
-                                "{} {:.0}{}",
-                                jstr!(info, "text", ""),
-                                info["temp"],
-                                jstr!(info, "temp_unit", "")
-                            ),
-                            color,
-                            data.warning,
-                        ),
-                    ));
-                }
-            }
-            "bt-batteries" => {
-                if let Some(blue) = &data.data {
-                    if let Ok(batteries) = BluetoothStats::deserialize(blue.clone()) {
-                        let mut text = String::new();
-                        for device in &batteries.devices {
-                            let icon = match (&device.kind, device.is_bluetooth) {
-                                (UPowerDeviceKind::Mouse, true) => "󰦋",
-                                (UPowerDeviceKind::Mouse, false) => "󰍽",
-                                (UPowerDeviceKind::Phone, true) => "󰏳",
-                                (UPowerDeviceKind::Phone, false) => "󰏲",
-                                (UPowerDeviceKind::Tablet, _) => "",
-                                (UPowerDeviceKind::RemoteControl, _) => "󰻅",
-                                (UPowerDeviceKind::Speakers, _) => "󰦢",
-                                (UPowerDeviceKind::Headphones, true)
-                                | (UPowerDeviceKind::Headset, true) => "󰥰",
-                                (UPowerDeviceKind::GamingInput, _) => "󱤙",
-                                (UPowerDeviceKind::Keyboard, _) => "󰌌",
-                                (_, true) => "󰂱",
-                                (_, false) => "󰾰",
-                            };
-                            text.push_str(&format!(" [{icon} {:.0}%]", device.percentage));
-                        }
-                        to_add = Some((
-                            resource.to_string(),
-                            DashboardItem::new("󰝎".into(), text, color, data.warning),
-                        ));
-                    }
-                }
-            }
-            _ => {}
+        if resource == "ratatoskr" {
+            self.info_units.clear();
+            changed = true;
         }
 
-        if reset {
-            self.reset();
+        if resource == "bt-batteries" {
+            if let Some(segments) = external_battery_segments(&data) {
+                self.external_batteries = segments;
+                changed = true;
+            }
+        } else if let Some(item) = dashboard_item(&data, hide_missing_ratatoskr) {
+            self.info_units.insert(resource.to_owned(), item);
+            changed = true;
         }
-        if let Some((key, item)) = to_add {
-            self.update(key, item);
-        }
-    }
 
-    fn reset(&mut self) {
-        self.info_units.clear();
-        self.update_results();
-    }
-
-    fn update(&mut self, id: String, item: DashboardItem) {
-        if !self.sorted_keys.contains(&id) {
-            self.sorted_keys.push(id.clone());
+        if changed {
+            self.update_results();
         }
-        self.info_units.insert(id, item);
-        self.update_results();
     }
 
     fn update_results(&mut self) {
@@ -382,52 +190,39 @@ impl Dashboard {
             return;
         }
 
-        let mut metrics = Vec::new();
-        let mut text_segments = Vec::new();
-        let mut worst_warning = 0.0;
-        let mut worst_color = (1.0, 1.0, 1.0, 1.0);
-        for key in &self.sorted_keys {
-            if matches!(key.as_str(), "network" | "bt-batteries" | "ratatoskr" | "battery" | "weather") {
-                continue;
-            }
-            if let Some(item) = self.info_units.get(key) {
-                let text = format!("{} {}", item.icon, item.text);
-                metrics.push(text.clone());
-                text_segments.push(DashboardTextSegment {
-                    text,
-                    color: item.color,
-                });
-                if item.warning > worst_warning {
-                    worst_warning = item.warning;
-                    worst_color = item.color;
-                }
-            }
+        let metrics: Vec<DashboardTextSegment> = METRIC_KEYS
+            .iter()
+            .filter_map(|key| self.info_units.get(*key))
+            .map(DashboardItem::as_metric_segment)
+            .collect();
+        if !metrics.is_empty() {
+            self.results
+                .push(DashboardResult::new("Metrics", "󰬢", metrics));
         }
 
-        if !metrics.is_empty() {
-            self.results.push(DashboardResult {
-                name: "Metrics".into(),
-                icon: "󰬢".into(),
-                text: metrics.join("  ·  "),
-                text_segments,
-                color: worst_color,
-            });
+        if !self.external_batteries.is_empty() {
+            self.results.push(DashboardResult::new(
+                "External batteries",
+                "󰝎",
+                self.external_batteries.clone(),
+            ));
         }
 
         for (key, name) in [
             ("network", "Network"),
             ("battery", "Internal battery"),
-            ("bt-batteries", "External batteries"),
             ("weather", "Weather"),
         ] {
             if let Some(item) = self.info_units.get(key) {
-                self.results.push(DashboardResult {
-                    name: name.into(),
-                    icon: item.icon.clone(),
-                    text: item.text.clone(),
-                    text_segments: Vec::new(),
-                    color: item.color,
-                });
+                self.results.push(DashboardResult::new(
+                    name,
+                    &item.icon,
+                    vec![DashboardTextSegment {
+                        text: item.text.clone(),
+                        color: item.color,
+                        warning: item.warning,
+                    }],
+                ));
             }
         }
 
@@ -446,50 +241,195 @@ impl Dashboard {
         cr_color(cr, apply_color_div(result.color, alpha));
         let _ = cr_text_aligned_pango(cr, result.icon.clone(), 18.0, x + 15.0, y, 0.5, 0.0);
 
-        cr_color(cr, (1.0, 1.0, 1.0, 1.0));
-        // let (query_width, _) = cr_text_aligned(cr, self.query.clone(), x + 36.0, y, 0.0, 0.0).unwrap_or_default();
-        let query_width = 0.0;
-        cr_color(cr, apply_color_div(result.color, alpha*alpha));
-        let mut text_x = x + 36.0 + query_width + 2.0;
+        cr_color(cr, apply_color_div(result.color, alpha * alpha));
+        let mut text_x = x + 38.0;
+        let (prefix_width, _) =
+            cr_text_aligned(cr, format!("{} · ", result.name), text_x, y, 0.0, 0.0)
+                .unwrap_or_default();
+        text_x += prefix_width + 15.0;
 
-        if result.text_segments.is_empty() {
-            let _ = cr_text_aligned_pango(
-                cr,
-                format!("{} · {}", result.name, result.text),
-                18.0,
-                text_x,
-                y,
-                0.0,
-                0.0,
-            );
-        } else {
-            let (prefix_width, _) = cr_text_aligned(cr, format!("{} · ", result.name), text_x, y, 0.0, 0.0)
-            .unwrap_or_default();
-            text_x += prefix_width + 15.0;
-
-            cr_color(cr, (0.7, 0.7, 0.7, 1.0));
-            for (idx, segment) in result.text_segments.iter().enumerate() {
-                if idx > 0 {
-                    let (separator_width, _) =
-                        cr_text_aligned(cr, "  ·  ".into(), text_x, y, 0.0, 0.0)
-                            .unwrap_or_default();
-                    text_x += separator_width + 20.0;
-                }
-                cr_color(cr, apply_color_div(segment.color, alpha));
-                if let Ok((segment_width, _)) = cr_text_aligned_pango(
-                    cr,
-                    segment.text.clone(),
-                    18.0,
-                    text_x,
-                    y,
-                    0.0,
-                    0.0,
-                ) {
-                    text_x += segment_width;
-                }
+        for (idx, segment) in result.segments.iter().enumerate() {
+            if idx > 0 {
+                cr_color(cr, (0.7, 0.7, 0.7, 1.0));
+                let (separator_width, _) =
+                    cr_text_aligned(cr, "  ·  ".into(), text_x, y, 0.0, 0.0).unwrap_or_default();
+                text_x += separator_width + 20.0;
+            }
+            cr_color(cr, apply_color_div(segment.color, alpha));
+            if let Ok((segment_width, _)) =
+                cr_text_aligned_pango(cr, segment.text.clone(), 18.0, text_x, y, 0.0, 0.0)
+            {
+                text_x += segment_width;
             }
         }
     }
+}
+
+impl DashboardResult {
+    fn new(name: &str, icon: &str, segments: Vec<DashboardTextSegment>) -> Self {
+        let color = segments
+            .iter()
+            .max_by(|left, right| left.warning.total_cmp(&right.warning))
+            .map_or((1.0, 1.0, 1.0, 1.0), |segment| segment.color);
+
+        Self {
+            name: name.into(),
+            icon: icon.into(),
+            color,
+            segments,
+        }
+    }
+}
+
+fn dashboard_item(data: &PartialMsg, hide_missing_ratatoskr: bool) -> Option<DashboardItem> {
+    let resource = data.resource.as_str();
+    let mut color = get_color_gradient(data.warning);
+    color.3 = 1.0;
+
+    if resource == "ratatoskr" {
+        return (data.warning == 1.0 && !hide_missing_ratatoskr)
+            .then(|| DashboardItem::new("󱧌", "[RATATOSKR DISCONNECTED]", color, data.warning));
+    }
+
+    let info = data.data.as_ref()?;
+    let item = match resource {
+        "loadavg" => DashboardItem::new(
+            "󰬢",
+            format!("{} {} {}", info["m1"], info["m5"], info["m15"]),
+            color,
+            data.warning,
+        ),
+        "ram" => DashboardItem::new(
+            "󰍛",
+            format!("{}% / {}%", info["mem_percent"], info["swap_percent"]),
+            color,
+            data.warning,
+        ),
+        "disk" => DashboardItem::new(
+            "󰋊",
+            format!("{}%", info["used_percent"]),
+            color,
+            data.warning,
+        ),
+        "network" => {
+            if info["conn_type"] == "ethernet" {
+                DashboardItem::new(
+                    "󰈀",
+                    format!("(ETH) {}", info["ip"].as_str().unwrap_or("unknown")),
+                    color,
+                    data.warning,
+                )
+            } else {
+                DashboardItem::new(
+                    info["icon"].as_str().unwrap_or("󰤨"),
+                    format!(
+                        "{}% {} {}",
+                        info["signal"],
+                        info["ip"].as_str().unwrap_or("unknown"),
+                        info["ssid"].as_str().unwrap_or("")
+                    ),
+                    color,
+                    data.warning,
+                )
+            }
+        }
+        "temperature" => {
+            let value = info["value"].as_f64().unwrap_or(0.0);
+            if value <= 0.0 {
+                return None;
+            }
+            DashboardItem::new(
+                info["icon"].as_str().unwrap_or("TEMP"),
+                format!("{value:.0}°C"),
+                color,
+                data.warning,
+            )
+        }
+        "volume" => {
+            let value = info["value"].as_f64().unwrap_or(0.0);
+            let icon = if info["headphones"].as_i64().unwrap_or_default() == 1 {
+                ""
+            } else {
+                select_icon(0.0, 100.0, value, &["", "", ""]).unwrap_or("")
+            };
+            let item_color = if value > 0.0 {
+                color
+            } else {
+                (0.4, 0.4, 0.4, 1.0)
+            };
+            let text = if value > 0.0 {
+                format!("{value:.0}%")
+            } else {
+                "[MUTED]".to_owned()
+            };
+            DashboardItem::new(icon, text, item_color, data.warning)
+        }
+        "battery" => {
+            let (icon, mut battery_color) = match info["state"].as_str() {
+                Some("Charging") => ("󱐋", get_color_gradient(data.warning)),
+                Some("Discharging") => ("󰯆", get_color_gradient(data.warning.max(0.5))),
+                _ => ("󱞜", get_color_gradient(data.warning)),
+            };
+            battery_color.3 = 1.0;
+            let eta = info["eta"].as_f64().unwrap_or_default().round() as i32;
+            let percentage = info["percentage"].as_f64().unwrap_or(0.0);
+            let watt = info["watt"].as_f64().unwrap_or(0.0);
+            let text = if eta > 0 {
+                format!("{percentage:.0}% / {watt:.0}W / {}h{}m", eta / 60, eta % 60)
+            } else {
+                format!("{percentage:.0}% / stable")
+            };
+            DashboardItem::new(icon, text, battery_color, data.warning)
+        }
+        "weather" => DashboardItem::new(
+            jstr!(info, "icon", ""),
+            format!(
+                "{} {:.0}{}",
+                jstr!(info, "text", ""),
+                info["temp"],
+                jstr!(info, "temp_unit", "")
+            ),
+            color,
+            data.warning,
+        ),
+        _ => return None,
+    };
+
+    Some(item)
+}
+
+fn external_battery_segments(data: &PartialMsg) -> Option<Vec<DashboardTextSegment>> {
+    let batteries = BluetoothStats::deserialize(data.data.as_ref()?.clone()).ok()?;
+
+    Some(
+        batteries
+            .devices
+            .iter()
+            .map(|device| {
+                let icon = match (&device.kind, device.is_bluetooth) {
+                    (UPowerDeviceKind::Mouse, true) => "󰦋",
+                    (UPowerDeviceKind::Mouse, false) => "󰍽",
+                    (UPowerDeviceKind::Phone, true) => "󰏳",
+                    (UPowerDeviceKind::Phone, false) => "󰏲",
+                    (UPowerDeviceKind::Tablet, _) => "",
+                    (UPowerDeviceKind::RemoteControl, _) => "󰻅",
+                    (UPowerDeviceKind::Speakers, _) => "󰦢",
+                    (UPowerDeviceKind::Headphones, true) | (UPowerDeviceKind::Headset, true) => "󰥰",
+                    (UPowerDeviceKind::GamingInput, _) => "󱤙",
+                    (UPowerDeviceKind::Keyboard, _) => "󰌌",
+                    (_, true) => "󰂱",
+                    (_, false) => "󰾰",
+                };
+                let warning = ((100.0 - device.percentage * 1.4).clamp(0.0, 1.0)) / 100.0;
+
+                DashboardTextSegment {
+                    text: format!("{icon} {:.0}%", device.percentage),
+                    color: get_color_gradient(warning),
+                    warning,
+                }
+            })
+            .collect(),
+    )
 }
 
 pub(crate) fn is_dashboard_query(query: &str) -> bool {
@@ -516,7 +456,7 @@ mod tests {
     }
 
     #[test]
-    fn incoming_metric_messages_update_dashboard_results() {
+    fn incoming_metrics_are_grouped_in_display_order() {
         let mut dashboard = Dashboard::new();
         dashboard.update_query("rat");
         dashboard.process_new_message(
@@ -531,9 +471,65 @@ mod tests {
             },
             false,
         );
+        dashboard.process_new_message(
+            PartialMsg {
+                resource: "loadavg".into(),
+                warning: 0.1,
+                icon: String::new(),
+                data: Some(serde_json::json!({
+                    "m1": 1.0,
+                    "m5": 0.8,
+                    "m15": 0.6
+                })),
+            },
+            false,
+        );
 
         assert_eq!(dashboard.results.len(), 1);
         assert_eq!(dashboard.results[0].name, "Metrics");
-        assert_eq!(dashboard.results[0].text_segments[0].text, "󰍛 40% / 10%");
+        assert_eq!(dashboard.results[0].segments[0].text, "󰬢 1.0 0.8 0.6");
+        assert_eq!(dashboard.results[0].segments[1].text, "󰍛 40% / 10%");
+    }
+
+    #[test]
+    fn external_battery_event_produces_one_grouped_result() {
+        let mut dashboard = Dashboard::new();
+        dashboard.update_query("rat");
+        dashboard.process_new_message(
+            PartialMsg {
+                resource: "bt-batteries".into(),
+                warning: 0.0,
+                icon: String::new(),
+                data: Some(serde_json::json!({
+                    "icon": "",
+                    "warn": 0.0,
+                    "devices": [
+                        {
+                            "name": "Mouse",
+                            "kind": "Mouse",
+                            "percentage": 80.0,
+                            "warn": 0.0,
+                            "address": "00:00",
+                            "is_bluetooth": true
+                        },
+                        {
+                            "name": "Keyboard",
+                            "kind": "Keyboard",
+                            "percentage": 50.0,
+                            "warn": 0.0,
+                            "address": "00:01",
+                            "is_bluetooth": true
+                        }
+                    ]
+                })),
+            },
+            false,
+        );
+
+        assert_eq!(dashboard.results.len(), 1);
+        assert_eq!(dashboard.results[0].name, "External batteries");
+        assert_eq!(dashboard.results[0].segments.len(), 2);
+        assert_eq!(dashboard.results[0].segments[0].text, "󰦋 80%");
+        assert_eq!(dashboard.results[0].segments[1].text, "󰌌 50%");
     }
 }

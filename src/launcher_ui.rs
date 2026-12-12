@@ -1,6 +1,6 @@
 use cairo::Context;
 
-use crate::{config::Config, data::{CountdownData, PartialMsg, PipewireStatus}, mode_calculator::Calculator, mode_dashboard::{is_dashboard_query, Dashboard}, mode_search::Search, module_extra::ExtraModule, time_of_scope::TimeOfScope};
+use crate::{config::Config, data::{CountdownData, PartialMsg, PipewireStatus}, mode_calculator::Calculator, mode_dashboard::{Dashboard, is_dashboard_query}, mode_search::Search, module_extra::ExtraModule, time_of_scope::TimeOfScope, utils::{cr_color, cr_text_aligned, cr_text_aligned_pango, get_color_gradient}};
 
 pub trait LauncherModule {
     // fn recalc (&mut self);
@@ -76,7 +76,9 @@ pub struct Launcher {
     search: Search,
     calculator: Calculator,
     dashboard: Dashboard,
-    extra_module: ExtraModule
+    extra_module: ExtraModule,
+    ratatoskr_connected: bool,
+    dirty_ui: bool
 }
 
 macro_rules! forward_key {
@@ -101,12 +103,14 @@ impl Launcher {
             search: Search::new(),
             calculator: Calculator::new(),
             dashboard: Dashboard::new(),
-            extra_module: ExtraModule::new()
+            extra_module: ExtraModule::new(),
+            ratatoskr_connected: false,
+            dirty_ui: false
         }
     }
 
     pub fn needs_redraw (&self) -> bool {
-        self.extra_module.needs_redraw() ||
+        self.dirty_ui || self.extra_module.needs_redraw() ||
         match self.mode {
             LauncherMode::Search => self.search.needs_redraw(),
             LauncherMode::Calculator => self.calculator.needs_redraw(),
@@ -212,19 +216,35 @@ impl Launcher {
     }
 
     pub fn process_new_message(&mut self, data: PartialMsg, hide_missing_ratatoskr: bool) {
+        if data.resource == "ratatoskr" {
+            let ratatoskr_connected = data.warning == 0.0;
+            if ratatoskr_connected != self.ratatoskr_connected {
+                self.ratatoskr_connected = ratatoskr_connected;
+                self.dirty_ui = true;
+            }
+        }
         self.dashboard.process_new_message(data, hide_missing_ratatoskr);
     }
 
     pub fn draw (&mut self, config: &Config, cr: &Context, rect_width: f64, rect_height: f64) {
         let _time = TimeOfScope::new("launcher draw");
+
+        self.dirty_ui = false;
         let x = rect_width / 3.0;
         let y = rect_height / 4.0;
+
+        
+
         match self.mode {
             LauncherMode::Search => self.search.draw(config, cr, rect_width, rect_height, x, y),
             LauncherMode::Calculator => self.calculator.draw(config, cr, rect_width, rect_height, x, y),
             LauncherMode::Dashboard => self.dashboard.draw(config, cr, rect_width, rect_height, x, y)
         };
-        self.extra_module.draw(config, cr, rect_width, rect_height, x, y)
+        self.extra_module.draw(config, cr, rect_width, rect_height, x, y);
+        if !self.ratatoskr_connected {
+            cr_color(cr, get_color_gradient(1.0));
+            let _ = cr_text_aligned_pango(cr, "󱧌".into(), 24.0, 50.0, 50.0, 0.0, 0.0);
+        }
     }
 }
 
