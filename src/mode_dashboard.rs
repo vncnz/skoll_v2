@@ -324,7 +324,7 @@ fn dashboard_item(data: &PartialMsg, hide_missing_ratatoskr: bool) -> Option<Das
                 DashboardItem::new(
                     info["icon"].as_str().unwrap_or("󰤨"),
                     format!(
-                        "{}% {} {}",
+                        "(WLAN) {}%  / {} / {}",
                         info["signal"],
                         info["ip"].as_str().unwrap_or("unknown"),
                         info["ssid"].as_str().unwrap_or("")
