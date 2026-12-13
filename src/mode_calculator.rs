@@ -98,7 +98,7 @@ impl LauncherModule for Calculator {
 
         cr.set_source_rgba(1.0, 1.0, 1.0, 1.0);
         cr.set_font_size(18.0);
-        cr_text_aligned(cr, "calculate".into(), x_alignment, y_alignment, 1.0, 0.5);
+        let _ = cr_text_aligned(cr, "calculate".into(), x_alignment, y_alignment, 1.0, 0.5);
 
         cr.set_source_rgba(1.0, 1.0, 1.0, 1.0);
         let (xt,_yt) = cr_text_aligned(cr, self.query.clone(), x_alignment + 36.0, y_alignment, 0.0, 0.5).unwrap_or_default();
