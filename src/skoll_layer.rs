@@ -240,7 +240,7 @@ impl SkollLayer {
     }
 
     pub fn maybe_redraw(&mut self, qh: &QueueHandle<Self>) {
-        // eprintln!("{} {:?}", "MAYBE REDRAW".green(), self.needs_redraw);
+        // dbg_println!("{} {:?}", "MAYBE REDRAW".green(), self.needs_redraw);
         /* if self.launcher.needs_redraw()
         || self.ratatoskr_module.needs_redraw()
         || self.last_redraw.elapsed() > self.redraw_interval[1] {
@@ -380,7 +380,7 @@ impl SkollLayer {
                         AVG_CNT += 1;
                         if AVG_CNT - 1 > 0 {
                             AVG_DUR += dur;
-                            eprintln!("Draw ended ({:.2}ms avg {:.2}ms)", (dur as f64) / 1_000_000.0, ((AVG_DUR as f64)/(AVG_CNT as f64)) / 1_000_000.0); }
+                            dbg_println!("Draw ended ({:.2}ms avg {:.2}ms)", (dur as f64) / 1_000_000.0, ((AVG_DUR as f64)/(AVG_CNT as f64)) / 1_000_000.0); }
                         }
                 }
             } else {
@@ -391,7 +391,7 @@ impl SkollLayer {
 
     fn draw_launcher(&mut self, cr: &Context) {
         if let Some(_layer) = &self.layer {
-            // eprintln!("{}", "DRAWING LAUNCHER IN LAYER".green());
+            // dbg_println!("{}", "DRAWING LAUNCHER IN LAYER".green());
             // let (width, height) = layer.current_size();
             self.launcher.draw(&self.config, &cr, self.width as f64, self.height as f64);
         }
@@ -399,7 +399,7 @@ impl SkollLayer {
 
     fn draw_ratatoskr(&mut self, cr: &Context) {
         if let Some(_layer) = &self.layer {
-            // eprintln!("{}", "DRAWING LAUNCHER IN LAYER".green());
+            // dbg_println!("{}", "DRAWING LAUNCHER IN LAYER".green());
             // let (width, height) = layer.current_size();
             self.ratatoskr_module.draw(&self.config, &cr, self.width as f64, self.height as f64);
         }
@@ -593,7 +593,7 @@ impl KeyboardHandler for SkollLayer {
         event: KeyEvent,
     ) {
         if self.keyboard_focus {
-            eprintln!("KEY pressed: {:?}", event);
+            dbg_println!("KEY pressed: {:?}", event);
             if is_escape_key(u32::from(event.keysym)) {
                 self.close_layer();
             } else if is_enter_key(u32::from(event.keysym)) {
@@ -621,10 +621,10 @@ impl KeyboardHandler for SkollLayer {
                 if "+-*/().>".contains(c) { // TODO: ">" is an exception here, because it is not for math but for mode selection... Consider handling it separately
                     self.launcher.handle_key_num(c);
                 } else {
-                    eprintln!("{} {:?}", "KEY PRESSED".red(), event);
+                    dbg_println!("{} {:?}", "KEY PRESSED".red(), event);
                 }
             } else {
-                eprintln!("{} {:?}", "KEY PRESSED".red(), event);
+                dbg_println!("{} {:?}", "KEY PRESSED".red(), event);
             }
         }
     }

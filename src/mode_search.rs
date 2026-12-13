@@ -3,6 +3,7 @@ use colored::Colorize;
 use std::collections::HashMap;
 
 use crate::config::Config;
+use crate::dbg_println;
 use crate::launcher_data::{AppEntry, launch_detached, update_launch_history};
 use crate::launcher_ui::LauncherModule;
 use crate::niri::{NiriWindow, focus_niri_window, get_niri_windows};
@@ -42,7 +43,7 @@ impl LauncherModule for Search {
 
     fn on_activate (&mut self, query: &str) {
         let windows = get_niri_windows();
-        // eprintln!("{windows:?}");
+        // dbg_println!("{windows:?}");
         let mut windows_map: HashMap<String,Vec<NiriWindow>> = HashMap::new();
         for w in windows {
             if !windows_map.contains_key(&w.app_id) {
@@ -51,7 +52,7 @@ impl LauncherModule for Search {
                 arr.push(w);
             }
         }
-        // eprintln!("{windows_map:?}");
+        // dbg_println!("{windows_map:?}");
         self.niri_windows = windows_map;
         // self.results_index = 0;
         self.update_query(query);
@@ -92,22 +93,22 @@ impl LauncherModule for Search {
             return false;
         }
         let entry: &AppEntry = &self.results[self.results_index];
-        eprintln!("{} {:?}", "ENTER PRESSED".yellow(), entry);
-        eprintln!("self.option_index: {}", self.option_index);
-        eprintln!("{:?}", self.niri_windows.get(&entry.appid));
+        dbg_println!("{} {:?}", "ENTER PRESSED".yellow(), entry);
+        dbg_println!("self.option_index: {}", self.option_index);
+        dbg_println!("{:?}", self.niri_windows.get(&entry.appid));
 
         if self.option_index > 0 {
             if let Some(windows) = self.niri_windows.get(&entry.appid) {
-                // eprintln!("{windows:?}");
+                // dbg_println!("{windows:?}");
                 if self.option_index - 1 < windows.len() {
                     let res = focus_niri_window(windows[self.option_index - 1].id);
-                    eprintln!("Result {res:?}");
+                    dbg_println!("Result {res:?}");
                 }
             }
         } else {
             update_launch_history(&entry);
             let _ = launch_detached(&entry.exec);
-            eprintln!("launch_detached ran!");
+            dbg_println!("launch_detached ran!");
         }
         true
     }
@@ -122,7 +123,7 @@ impl LauncherModule for Search {
     }
 
     fn draw (&mut self, config: &Config, cr: &Context, _rect_width: f64, _rect_height: f64, x_alignment: f64, y_alignment: f64) {
-        eprintln!("{} {:?}", "DRAWING SEARCH".green(), self.query);
+        dbg_println!("{} {:?}", "DRAWING SEARCH".green(), self.query);
 
         cr.set_source_rgba(1.0, 1.0, 1.0, 1.0);
         cr.set_font_size(18.0);
@@ -190,7 +191,6 @@ impl Search {
 
         if let Some(icon_path) = entry.icon_path.as_ref() {
             cr_draw_image(&cr, &icon_path, x + 10.0, y - 16.0, 20.0, 20.0);
-            // eprintln!("{icon_path:?}");
         }
         (36.0 + xt + 2.0 + xt1, yt.max(yt1))
     }

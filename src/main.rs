@@ -279,7 +279,7 @@ fn main() {
                             } */
 
                             _ => {
-                                eprintln!("Unknown command");
+                                dbg_println!("Unknown command");
                             }
                         };
                     }

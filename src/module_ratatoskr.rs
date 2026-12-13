@@ -176,7 +176,7 @@ impl RatatoskrModule {
     }
 
     pub fn update (&mut self, id: String, unit: InfoUnit) {
-        // eprintln!("Updating RatatoskrModule with id: {}, text: {}, color: {:?}", id, unit.text, unit.color);
+        // dbg_println!("Updating RatatoskrModule with id: {}, text: {}, color: {:?}", id, unit.text, unit.color);
         /* if id == "ratatoskr" {
             self.info_units.clear();
         } */
