@@ -83,6 +83,7 @@ impl LauncherModule for Dashboard {
     }
 
     fn on_activate(&mut self, query: &str) {
+        self.results_index = 1;
         self.update_query(query);
     }
 
