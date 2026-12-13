@@ -2,6 +2,7 @@ use std::fs;
 
 // use rand::Rng;
 use serde::{Deserialize, Deserializer};
+use crate::utils::expand_tilde;
 
 #[derive(Debug, Clone)]
 pub enum RatatoskrUpdateLogic {
@@ -106,8 +107,8 @@ where
 
 impl Config {
     pub fn load_from_file(path: &str) -> Self {
-        let expanded_path = shellexpand::tilde(path);
-        let data = fs::read_to_string(expanded_path.as_ref()).unwrap_or_else(|err| {
+        let expanded_path = expand_tilde(path);
+        let data = fs::read_to_string(&expanded_path).unwrap_or_else(|err| {
             eprintln!("Cannot read configuration file '{}': {}", path, err);
             String::new()
         });

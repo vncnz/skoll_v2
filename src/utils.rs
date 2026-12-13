@@ -5,6 +5,24 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use cairo::Context;
 use cairo::Error;
+use std::path::Path;
+
+pub fn expand_tilde(path: &str) -> PathBuf {
+    match std::env::var_os("HOME") {
+        Some(home) => expand_tilde_from_home(path, Path::new(&home)),
+        None => PathBuf::from(path),
+    }
+}
+
+fn expand_tilde_from_home(path: &str, home: &Path) -> PathBuf {
+    if path == "~" {
+        home.to_path_buf()
+    } else if let Some(suffix) = path.strip_prefix("~/") {
+        home.join(suffix)
+    } else {
+        PathBuf::from(path)
+    }
+}
 
 #[macro_export]
 macro_rules! dbg_println {
@@ -367,6 +385,15 @@ mod tests {
 
         assert!(inside_pixel.iter().any(|&byte| byte > 0), "image should have painted at least one visible pixel in its target box");
         assert!(outside_pixel[1] > 0, "semi-transparent layer should still show the green background under the image");
+    }
+
+    #[test]
+    fn tilde_expansion_handles_home_paths() {
+        let home = Path::new("/home/test-user");
+        assert_eq!(expand_tilde_from_home("~", home), home);
+        assert_eq!(expand_tilde_from_home("~/state/file", home), home.join("state/file"));
+        assert_eq!(expand_tilde_from_home("/tmp/file", home), Path::new("/tmp/file"));
+        assert_eq!(expand_tilde_from_home("~other/file", home), Path::new("~other/file"));
     }
 
     #[test]

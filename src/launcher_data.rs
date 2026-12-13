@@ -12,7 +12,7 @@ use std::process::Stdio;
 use std::process::Command;
 use std::os::unix::process::CommandExt;
 
-use crate::log_to_file;
+use crate::{log_to_file, utils::expand_tilde};
 use crate::time_of_scope::TimeOfScope;
 use fuzzy_matcher::FuzzyMatcher;
 
@@ -184,7 +184,7 @@ pub fn get_apps (apps_entries: &Vec<AppEntry>, filter: &String) -> Vec<AppEntry>
         apps_entries = load_app_entries().unwrap_or_default();
     } */
 
-    let uri = if let Ok(path) = std::env::var("XDG_STATE_HOME") { path } else { shellexpand::tilde("~/.local/state/fenrir/history.json").to_string() };
+    let uri = if let Ok(path) = std::env::var("XDG_STATE_HOME") { path } else { expand_tilde("~/.local/state/fenrir/history.json").to_string_lossy().into_owned() };
     log_to_file(format!("History path {uri}"));
     let history_path = PathBuf::from(uri); // "/tmp/fenrir-launch-history.json");
     let launch_history: LaunchHistory = load_launch_history(&history_path).unwrap_or_default();
@@ -221,7 +221,7 @@ pub fn get_apps (apps_entries: &Vec<AppEntry>, filter: &String) -> Vec<AppEntry>
 pub fn update_launch_history (app: &AppEntry) {
 
     // TODO: improve history management in RAM
-    let uri = if let Ok(path) = std::env::var("XDG_STATE_HOME") { path } else { shellexpand::tilde("~/.local/state/fenrir/history.json").to_string() };
+    let uri = if let Ok(path) = std::env::var("XDG_STATE_HOME") { path } else { expand_tilde("~/.local/state/fenrir/history.json").to_string_lossy().into_owned() };
     log_to_file(format!("History path {uri}"));
     let history_path = PathBuf::from(uri); // "/tmp/fenrir-launch-history.json");
 
