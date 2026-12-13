@@ -215,7 +215,6 @@ pub fn get_apps (apps_entries: &Vec<AppEntry>, filter: &String) -> Vec<AppEntry>
             exact
         }
     };
-    // eprintln!("\n\nFiltered {} apps with query '{}'\n\n", filtered.len(), filter);
     filtered
 }
 

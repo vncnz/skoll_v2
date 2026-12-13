@@ -1,6 +1,6 @@
 use cairo::Context;
 
-use crate::{config::Config, data::{CountdownData, PartialMsg, PipewireStatus}, mode_calculator::Calculator, mode_dashboard::{Dashboard, is_dashboard_query}, mode_search::Search, module_extra::ExtraModule, time_of_scope::TimeOfScope, utils::{cr_color, cr_text_aligned, cr_text_aligned_pango, get_color_gradient}};
+use crate::{config::Config, data::{CountdownData, PartialMsg, PipewireStatus}, mode_calculator::Calculator, mode_dashboard::{Dashboard, is_dashboard_query}, mode_search::Search, module_extra::ExtraModule, time_of_scope::TimeOfScope, utils::{cr_color, cr_text_aligned_pango, get_color_gradient}};
 
 pub trait LauncherModule {
     // fn recalc (&mut self);
@@ -122,8 +122,24 @@ impl Launcher {
         let previous_mode = self.mode;
         self.mode = mode_for_query(&self.query, self.mode);
 
+        // eprintln!("Launcher mode (maybe) changed from {:?} to {:?} for query `{}`", previous_mode, self.mode, self.query);
+
         if previous_mode == LauncherMode::Dashboard && self.mode != LauncherMode::Dashboard {
             self.dashboard.update_query(&self.query);
+        }
+
+        if previous_mode != self.mode {
+            match self.mode {
+                LauncherMode::Search => self.search.on_activate(&self.query),
+                LauncherMode::Calculator => self.calculator.on_activate(&self.query),
+                LauncherMode::Dashboard => self.dashboard.on_activate(&self.query)
+            };
+        } else {
+            match self.mode {
+                LauncherMode::Search => self.search.update_query(&self.query),
+                LauncherMode::Calculator => self.calculator.update_query(&self.query),
+                LauncherMode::Dashboard => self.dashboard.update_query(&self.query)
+            }
         }
 
         match self.mode {

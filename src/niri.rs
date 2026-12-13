@@ -13,17 +13,6 @@ pub struct NiriWindow {
     pub is_urgent: bool
 }
 
-/* #[derive(Deserialize,Debug)]
-pub struct NiriWorkspace {
-    pub id: u8,
-    pub idx: u32,
-    pub name: Option<String>,
-    pub output: String,
-    pub is_active: bool,
-    pub is_focused: bool,
-    pub active_window_id: Option<u32>
-} */
-
 #[derive(Deserialize)]
 struct FocusedOutput {
     name: String,
