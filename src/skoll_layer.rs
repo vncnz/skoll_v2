@@ -13,6 +13,7 @@ use wayland_client::Dispatch;
 use colored::Colorize;
 
 use crate::{config::Config, data::{CountdownData, PartialMsg, PipewireStatus}, dbg_println, module_ratatoskr::RatatoskrModule, time_of_scope::TimeOfScope, utils::{cr_color, log_to_file}};
+use crate::mode_screensaver::BubbleScreensaver;
 
 use crate::launcher_ui::Launcher;
 
@@ -32,6 +33,24 @@ impl LayerCommand {
             "toggle" => Some(Self::Toggle),
             "open" => Some(Self::Open),
             "close" | "closed" | "hide" => Some(Self::Close),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScreensaverCommand {
+    On,
+    Off,
+    Toggle,
+}
+
+impl ScreensaverCommand {
+    pub fn from_input(cmd: &str) -> Option<Self> {
+        match cmd.trim().to_ascii_lowercase().as_str() {
+            "screensaver" | "screensaver toggle" | "bubbles" | "bubbles toggle" => Some(Self::Toggle),
+            "screensaver on" | "screensaver enable" | "bubbles on" | "bubbles enable" => Some(Self::On),
+            "screensaver off" | "screensaver disable" | "bubbles off" | "bubbles disable" => Some(Self::Off),
             _ => None,
         }
     }
@@ -68,8 +87,8 @@ pub struct SkollLayer {
     pub(crate) keyboard: Option<wl_keyboard::WlKeyboard>,
     pub(crate) keyboard_focus: bool,
     pub(crate) launcher: Launcher,
-    pub ratatoskr_module: RatatoskrModule
-
+    pub(crate) ratatoskr_module: RatatoskrModule,
+    pub(crate) bubble_screensaver: BubbleScreensaver,
 }
 
 fn is_escape_key (keysym: u32) -> bool {
@@ -130,7 +149,8 @@ impl SkollLayer {
             keyboard: None,
             keyboard_focus: false,
             launcher: Launcher::new(),
-            ratatoskr_module: RatatoskrModule::new()
+            ratatoskr_module: RatatoskrModule::new(),
+            bubble_screensaver: BubbleScreensaver::new()
         }
     }
 
@@ -208,6 +228,8 @@ impl SkollLayer {
 
         self.keyboard_focus = false;
 
+        self.bubble_screensaver.deactivate();
+
         self.layer_visible = false;
         self.pool = None;
         self.buffers = [None, None];
@@ -248,6 +270,10 @@ impl SkollLayer {
         } */
 
         if self.launcher.needs_redraw() {
+            self.needs_redraw = true;
+        }
+
+        if self.bubble_screensaver.is_active() {
             self.needs_redraw = true;
         }
 
@@ -351,8 +377,12 @@ impl SkollLayer {
                 let cr = Context::new(&surface).unwrap();
 
                 self.draw_background(cr.clone());
-                self.draw_launcher(&cr);
-                self.draw_ratatoskr(&cr);
+                if self.bubble_screensaver.is_active() {
+                    self.bubble_screensaver.draw(&cr, self.width as f64, self.height as f64);
+                } else {
+                    self.draw_launcher(&cr);
+                    self.draw_ratatoskr(&cr);
+                }
 
                 // self.draw_myframe(cr.clone());
 
@@ -445,6 +475,15 @@ impl SkollLayer {
                 self.launcher.process_new_message(data, self.config.hide_missing_ratatoskr);
             }
         }
+    }
+
+    pub fn activate_screensaver(&mut self) {
+        self.bubble_screensaver.activate();
+        self.needs_redraw = true;
+    }
+
+    pub fn deactivate_screensaver(&mut self) {
+        self.bubble_screensaver.deactivate();
     }
 }
 
@@ -594,7 +633,9 @@ impl KeyboardHandler for SkollLayer {
     ) {
         if self.keyboard_focus {
             dbg_println!("KEY pressed: {:?}", event);
-            if is_escape_key(u32::from(event.keysym)) {
+            if self.bubble_screensaver.is_active() {
+                self.close_layer();
+            } else if is_escape_key(u32::from(event.keysym)) {
                 self.close_layer();
             } else if is_enter_key(u32::from(event.keysym)) {
                 let to_close = self.launcher.key_enter();
@@ -653,7 +694,7 @@ impl KeyboardHandler for SkollLayer {
 
 #[cfg(test)]
 mod tests {
-    use super::{LayerCommand, is_escape_key};
+    use super::{LayerCommand, ScreensaverCommand, is_escape_key};
     use xkbcommon::xkb::keysyms;
 
     #[test]
@@ -663,6 +704,14 @@ mod tests {
         assert_eq!(LayerCommand::from_input("closed"), Some(LayerCommand::Close));
         assert_eq!(LayerCommand::from_input("hide"), Some(LayerCommand::Close));
         assert_eq!(LayerCommand::from_input("timer 10"), None);
+    }
+
+    #[test]
+    fn screensaver_command_names_are_normalized() {
+        assert_eq!(ScreensaverCommand::from_input("screensaver"), Some(ScreensaverCommand::Toggle));
+        assert_eq!(ScreensaverCommand::from_input("screensaver on"), Some(ScreensaverCommand::On));
+        assert_eq!(ScreensaverCommand::from_input("bubbles off"), Some(ScreensaverCommand::Off));
+        assert_eq!(ScreensaverCommand::from_input("timer 10"), None);
     }
 
     #[test]

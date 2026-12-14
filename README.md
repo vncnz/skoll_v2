@@ -67,6 +67,17 @@ There is no mouse interaction. When layer is open, Skoll react to the following 
 
 If for some reason the layer loses the focus, it will be automatically closed.
 
+### Screensaver commands
+
+Skoll also supports screensaver commands. You can control the screensaver with the following commands:
+
+- `screensaver on` / `screensaver enable`: open the overlay and start the animated bubble effect
+- `screensaver off` / `screensaver disable`: close the bubble effect and overlay
+- `screensaver` / `screensaver toggle`: toggle the bubble effect
+- `bubbles on`, `bubbles off`, and `bubbles toggle` are accepted aliases
+
+Press any key to dismiss the screensaver.
+
 ## Running instructions
 
 You must start skoll and let it run in background. When you want to use it you can write a command on the PIPE file /tmp/skoll_cmds. There are three commands managed: `"open"`, `"close"`, `"toggle"`. Names are self-explanatory.

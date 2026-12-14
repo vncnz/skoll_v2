@@ -27,6 +27,7 @@ mod mode_search;
 mod launcher_data;
 mod module_ratatoskr;
 mod module_extra;
+mod mode_screensaver;
 
 use config::Config;
 // use chrono;
@@ -243,7 +244,30 @@ fn main() {
         } */
 
         if let Ok(cmd) = rx_cmds.try_recv() {
-            if let Some(layer_cmd) = crate::skoll_layer::LayerCommand::from_input(&cmd) {
+            if let Some(saver_cmd) = crate::skoll_layer::ScreensaverCommand::from_input(&cmd) {
+                match saver_cmd {
+                    crate::skoll_layer::ScreensaverCommand::On => {
+                        if !app.layer_visible {
+                            app.open_layer(&qh, &compositor, &layer_shell, &raw_compositor);
+                        }
+                        app.activate_screensaver();
+                    },
+                    crate::skoll_layer::ScreensaverCommand::Off => {
+                        app.deactivate_screensaver();
+                        app.close_layer();
+                    },
+                    crate::skoll_layer::ScreensaverCommand::Toggle => {
+                        if app.bubble_screensaver.is_active() {
+                            app.close_layer();
+                        } else {
+                            if !app.layer_visible {
+                                app.open_layer(&qh, &compositor, &layer_shell, &raw_compositor);
+                            }
+                            app.activate_screensaver();
+                        }
+                    }
+                }
+            } else if let Some(layer_cmd) = crate::skoll_layer::LayerCommand::from_input(&cmd) {
                 match layer_cmd {
                     crate::skoll_layer::LayerCommand::Toggle => {
                         if app.layer_visible {
