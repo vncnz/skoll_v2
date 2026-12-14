@@ -186,7 +186,7 @@ impl BubbleScreensaver {
     }
 
     fn initialize(&mut self, width: f64, height: f64) {
-        let count = (width * height / 140_000.0).round().clamp(5.0, 15.0) as usize;
+        let count = (width * height / 200_000.0).round().clamp(5.0, 12.0) as usize;
         let scale = width.min(height);
 
         self.bubbles.clear();
@@ -195,7 +195,7 @@ impl BubbleScreensaver {
             let x = radius + self.random_f64() * (width - radius * 2.0).max(1.0);
             let y = radius + self.random_f64() * (height - radius * 2.0).max(1.0);
             let angle = self.random_f64() * std::f64::consts::TAU;
-            let speed = scale * (0.018 + self.random_f64() * 0.028);
+            let speed = scale * (0.2 + self.random_f64() * 0.028);
             let hue = (i as f64 * 360.0 / count as f64 + self.random_f64() * 30.0) % 360.0;
 
             self.bubbles.push(Bubble {
